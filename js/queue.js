@@ -17,6 +17,7 @@
     });
   }
   function songLabel(item){return item.artist?`${item.song} — ${item.artist}`:item.song;}
+  function appendPerformerBadge(parent,item){const badge=document.createElement("span");badge.className="performer-pill";badge.textContent=["Соло","Дуо","Любое"].includes(item?.performerCount)?item.performerCount:"Любое";parent.append(badge);}
   function time(seconds){const n=Math.max(0,Math.floor(Number(seconds)||0));return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");}
   function recentPrevious(items){
     const now=Date.now()+serverOffsetMs,cutoff=now-60*60*1000;
@@ -39,7 +40,7 @@
       const requester=document.createElement("div");requester.className="queue-requester";requester.textContent=`Заказал(а): ${item.requester||"—"}`;
       if(kind==="current"){const marker=document.createElement("span");marker.className="current-queue-marker";marker.textContent="СЕЙЧАС ИГРАЕТ";body.append(marker,song,requester);}
       else body.append(song,requester);
-      li.append(num,body);list.appendChild(li);
+      li.append(num,body);appendPerformerBadge(li,item);list.appendChild(li);
     });
   }
   function render(state){

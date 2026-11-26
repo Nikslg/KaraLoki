@@ -1,8 +1,16 @@
-# KaraLoki v1.9.5.2
+# KaraLoki v1.9.5.3
 
 
 KaraLoki karaoke queue. The Public Queue and Admin interface remain hosted on GitHub Pages. Google Apps Script remains the backend and Google Sheets remains the database.
 
+
+## v1.9.5.3 — performer count and notification recovery
+- Added a compact three-way performer-count selector (`Соло`, `Дуо`, `Любое`) to both Public and Admin song-request forms. `Любое` is selected by default; selector controls remain slim and do not exceed the text-input height.
+- Performer count is stored with the Queue row and returned by the shared state endpoint, so Public, Admin, and Queue-only pages display the same compact badge on each song entry. The value is also carried into History when a song leaves the queue.
+- Existing queue and history sheets receive the new `performerCount` columns lazily when the next song is added or history row is written; no full `setupKaraLoki()` migration is required.
+- Admin login errors now auto-dismiss after 4.5 seconds and can also be dismissed by clicking the notification.
+- Transient Admin control-panel connection/synchronization errors clear after a successful state refresh; action-specific errors are replaced by the successful result when that action is retried.
+- Bumped frontend cache tokens to v1.9.5.3.
 
 ## v1.9.5.2 — refresh stability
 - Added a shared completion-driven state polling scheduler used by both Public and Admin pages. Polling pauses while a tab is hidden and resumes with one refresh when visible.

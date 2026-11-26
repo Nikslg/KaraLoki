@@ -1,5 +1,5 @@
 (() => {
-  // KaraLoki v1.9.5.2 — guest client.
+  // KaraLoki v1.9.5.3 — guest client.
   "use strict";
   const cfg = window.KARALOKI_CONFIG || {}, $ = id => document.getElementById(id);
   const NAME_KEY = "karaloki_guest_name";
@@ -46,6 +46,11 @@
   }
   function time(s){s=Math.max(0,Math.floor(Number(s)||0));return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");}
   function songLabel(item){return item.artist?`${item.song} — ${item.artist}`:item.song;}
+  const performerSelector=$("request-performer-selector");
+  function selectedPerformerCount(){return performerSelector?.querySelector('[aria-pressed="true"]')?.dataset.performerCount||"Любое";}
+  function setPerformerSelectorDisabled(disabled){performerSelector?.querySelectorAll("button").forEach(button=>button.disabled=!!disabled);}
+  performerSelector?.addEventListener("click",event=>{const button=event.target.closest("[data-performer-count]");if(!button||button.disabled)return;performerSelector.querySelectorAll("[data-performer-count]").forEach(option=>{const selected=option===button;option.setAttribute("aria-pressed",String(selected));option.classList.toggle("is-selected",selected);option.textContent=(selected?"✓ ":"")+option.dataset.performerCount;});});
+  function appendPerformerBadge(parent,item){const badge=document.createElement("span");badge.className="performer-pill";badge.textContent=["Соло","Дуо","Любое"].includes(item?.performerCount)?item.performerCount:"Любое";parent.append(badge);return badge;}
   function normalizeName(value){return String(value||"").trim().replace(/\s+/g," ").toLocaleLowerCase();}
   function delay(ms){return new Promise(resolve=>setTimeout(resolve,ms));}
   function stateHasSong(state,songId,fallback){
@@ -96,7 +101,7 @@
       const requester=document.createElement("div");requester.className="queue-requester";requester.textContent=`Заказал(а): ${item.requester||"—"}`;
       if(kind==="current"){const marker=document.createElement("span");marker.className="current-queue-marker";marker.textContent="СЕЙЧАС ИГРАЕТ";body.append(marker,song,requester);}
       else body.append(song,requester);
-      li.append(num,body);list.appendChild(li);
+      li.append(num,body);appendPerformerBadge(li,item);list.appendChild(li);
     });
     if(showPendingTemplate){
       const li=document.createElement("li");li.className="queue-item public-queue-item upcoming pending-song";
@@ -105,7 +110,7 @@
       const song=document.createElement("div");song.className="queue-song";song.textContent=pendingSongRequest.artist?`${pendingSongRequest.song} — ${pendingSongRequest.artist}`:pendingSongRequest.song;
       const requester=document.createElement("div");requester.className="queue-requester";requester.textContent=pendingSongRequest.acknowledged?"Ваш заказ · Сохранено, обновляем очередь":"Ваш заказ · Отправляем...";
       const status=document.createElement("span");status.className="pending-song-status";status.textContent=pendingSongRequest.acknowledged?"Сохранено · синхронизируем очередь":"Ожидание подтверждения";
-      body.append(song,requester,status);li.append(icon,body);list.appendChild(li);
+      body.append(song,requester,status);li.append(icon,body);appendPerformerBadge(li,pendingSongRequest);list.appendChild(li);
     }
   }
   function render(state){
@@ -263,18 +268,19 @@
   $("request-form").addEventListener("submit",async e=>{
     e.preventDefault();
     if(busy||pendingSongRequest)return;
-    const song=$("song-input").value.trim(),artist=$("artist-input").value.trim();
+    const song=$("song-input").value.trim(),artist=$("artist-input").value.trim(),performerCount=selectedPerformerCount();
     if(!song)return msg("request-message","Введите название песни.",true);
     const startedAt=Date.now();
-    busy=true;pendingSongRequest={song,artist,id:"pending-"+startedAt,startedAt,requester:guestName,acknowledged:false};
+    busy=true;pendingSongRequest={song,artist,performerCount,id:"pending-"+startedAt,startedAt,requester:guestName,acknowledged:false};
     const fields=$("request-fields"),button=$("request-button");
     if(fields)fields.querySelectorAll("input").forEach(input=>input.disabled=true);
+    setPerformerSelectorDisabled(true);
     button.disabled=true;button.classList.add("is-loading");button.textContent="Добавить в очередь";
     msg("request-message","Добавляем песню в очередь...");
     if(lastState)renderQueue(lastState);
     try{
       let result;
-      try{result=await api("add",{song,artist,requester:guestName,sessionToken});}
+      try{result=await api("add",{song,artist,performerCount,requester:guestName,sessionToken});}
       catch(error){
         if(!isUncertainRequestError(error))throw error;
         msg("request-message","Проверяем, успел ли сервер сохранить заказ...");
@@ -295,7 +301,7 @@
       if(lastState)renderQueue(lastState);
       await refresh(true);
     }finally{
-      busy=false;if(fields)fields.querySelectorAll("input").forEach(input=>input.disabled=false);
+      busy=false;if(fields)fields.querySelectorAll("input").forEach(input=>input.disabled=false);setPerformerSelectorDisabled(false);
       button.classList.remove("is-loading");updateRestrictions();if(lastState)renderQueue(lastState);
     }
   });

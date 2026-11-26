@@ -703,3 +703,20 @@ body{
   .history-heading-actions #clear-history-button{padding:6px 9px}
   .footer-nav a,.footer-nav span[aria-current="page"]{padding:6px 8px;min-height:34px;font-size:.72rem}
 }
+
+
+/* v1.9.5.3 — compact performer-count selector and queue metadata */
+.performer-field{display:grid;gap:6px;min-width:0}
+.performer-label{color:var(--muted);font-size:.84rem;font-weight:650}
+.performer-selector{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;max-width:390px}
+.performer-option{min-width:0;min-height:36px;height:36px;padding:5px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel2);color:var(--muted);font-size:.82rem;font-weight:700;line-height:1;white-space:nowrap}
+.performer-option.is-selected{background:rgba(32,185,154,.16);border-color:var(--accent);color:var(--text)}
+.performer-option:disabled{opacity:.5;cursor:not-allowed}
+.performer-pill{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;margin-left:auto;padding:4px 9px;border:1px solid rgba(32,185,154,.35);border-radius:999px;background:rgba(32,185,154,.12);color:#9cebd9;font-size:.72rem;font-weight:750;line-height:1.2;white-space:nowrap}
+.queue-item .performer-pill{align-self:center}
+@media(max-width:520px){.performer-selector{max-width:none;gap:4px}.performer-option{height:34px;min-height:34px;padding:5px 6px;font-size:.78rem}.performer-pill{padding:3px 7px;font-size:.68rem}}
+
+.global-notice.is-dismissible{cursor:pointer}
+.global-notice.is-dismissible:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+@media(min-width:521px){.queue-song{font-size:1.03rem}.queue-requester{font-size:.84rem}}

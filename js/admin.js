@@ -1,5 +1,5 @@
 (() => {
-  // KaraLoki v1.9.5.2 — admin client.
+  // KaraLoki v1.9.5.3 — admin client.
   "use strict";
   const cfg=window.KARALOKI_CONFIG||{},$=id=>document.getElementById(id),ADMIN_TOKEN_KEY="karaloki_admin_token",ADMIN_NAME_KEY="karaloki_admin_username";
   let adminToken=sessionStorage.getItem(ADMIN_TOKEN_KEY)||"",adminUsername=sessionStorage.getItem(ADMIN_NAME_KEY)||"",lastState=null,countdownTarget=null,countdownPaused=false,busy=false,pendingAdminSong=null,adminSongBusy=false,refreshBusy=false,refreshPromise=null,refreshAgain=false,nextRefreshAt=0,retryDelay=2000,serverOffsetMs=0,zeroAdvanceBusy=false,playbackActionBusy=false,queueDragActive=false;
@@ -28,6 +28,11 @@
   }
   function time(s){s=Math.max(0,Math.floor(Number(s)||0));return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");}
   function label(item){return item.artist?`${item.song} — ${item.artist}`:item.song;}
+  const performerSelector=$("admin-request-performer-selector");
+  function selectedPerformerCount(){return performerSelector?.querySelector('[aria-pressed="true"]')?.dataset.performerCount||"Любое";}
+  function setPerformerSelectorDisabled(disabled){performerSelector?.querySelectorAll("button").forEach(button=>button.disabled=!!disabled);}
+  performerSelector?.addEventListener("click",event=>{const button=event.target.closest("[data-performer-count]");if(!button||button.disabled)return;performerSelector.querySelectorAll("[data-performer-count]").forEach(option=>{const selected=option===button;option.setAttribute("aria-pressed",String(selected));option.classList.toggle("is-selected",selected);option.textContent=(selected?"✓ ":"")+option.dataset.performerCount;});});
+  function appendPerformerBadge(parent,item){const badge=document.createElement("span");badge.className="performer-pill";badge.textContent=["Соло","Дуо","Любое"].includes(item?.performerCount)?item.performerCount:"Любое";parent.append(badge);return badge;}
   function normalizeName(value){return String(value||"").trim().replace(/\s+/g," ").toLocaleLowerCase();}
   function delay(ms){return new Promise(resolve=>setTimeout(resolve,ms));}
   function stateHasSong(state,songId,fallback){
@@ -82,7 +87,7 @@
       requester.textContent=`${item.requester||"—"}${stamp?" · Заказ: "+stamp:""}`;
       body.append(song,requester);
       if(kind==="current"){const marker=document.createElement("span");marker.className="current-queue-marker";marker.textContent="СЕЙЧАС ИГРАЕТ";body.prepend(marker);}
-      li.append(num,body);
+      li.append(num,body);appendPerformerBadge(li,item);
       if(kind==="upcoming"){
         const actions=document.createElement("div");actions.className="queue-actions";
         const play=makeButton("▶","Воспроизвести сейчас",()=>playLocked(item,"queue",play));actions.append(play);
@@ -105,7 +110,7 @@
       const song=document.createElement("div");song.className="queue-song";song.textContent=pendingAdminSong.artist?`${pendingAdminSong.song} — ${pendingAdminSong.artist}`:pendingAdminSong.song;
       const requester=document.createElement("div");requester.className="queue-requester";requester.textContent=pendingAdminSong.acknowledged?`${adminUsername||"Ведущий"} · Сохранено, обновляем очередь`:`${adminUsername||"Ведущий"} · Отправляется...`;
       const status=document.createElement("span");status.className="pending-song-status";status.textContent=pendingAdminSong.acknowledged?"Сохранено · синхронизируем очередь":"Ожидание подтверждения";
-      body.append(song,requester,status);li.append(icon,body);list.append(li);
+      body.append(song,requester,status);li.append(icon,body);appendPerformerBadge(li,pendingAdminSong);list.append(li);
     }
   }
   function historyStatus(status){return ({Completed:"Исполнена",Skipped:"Пропущена",Interrupted:"Прервана",Removed:"Удалена",Replayed:"Повтор"})[status]||status;}
@@ -192,6 +197,7 @@
         const status=document.createElement("span");status.className=`history-status-pill ${historyStatusClass(item.result)}`;status.textContent=historyStatus(item.result||"");
         const played=document.createElement("time");played.className="history-played-at";played.textContent=historyTime(item.playedAt);meta.append(status,played);body.append(meta);
       }
+      const performerBadge=document.createElement("span");performerBadge.className="performer-pill";performerBadge.textContent=["Соло","Дуо","Любое"].includes(item?.performerCount)?item.performerCount:"Любое";
       const actions=document.createElement("div");actions.className="queue-actions";
       if(mode==="history"){
         const play=makeButton("","Добавить следующей после текущей",()=>playLocked(item,"history",play));setHistoryIcon(play,"play");actions.append(play);
@@ -199,7 +205,7 @@
         const remove=makeButton("","Удалить запись",()=>{if(confirm("Удалить эту запись из истории навсегда?"))adminAction("deleteHistory",{historyId:item.historyId||item.id});},"remove-button");setHistoryIcon(remove,"delete");actions.append(remove);
         if(historyPlaybackBusy)actions.querySelectorAll("button").forEach(b=>{b.disabled=true;b.classList.add("is-action-pending");});
       }
-      li.append(num,body,actions);list.appendChild(li);
+      li.append(num,body,performerBadge,actions);list.appendChild(li);
     });
   }
 
@@ -207,9 +213,10 @@
     const host=$("global-notifications");if(!host)return;host.replaceChildren();
     [...globalNotices.values()].sort((x,y)=>y.created-x.created).slice(0,4).forEach(n=>{
       const item=document.createElement("div");item.className=`global-notice ${n.error?"is-error":n.loading?"is-loading":"is-success"}`;
+      if(n.loginError){item.classList.add("is-dismissible");item.tabIndex=0;item.setAttribute("role","button");const dismiss=()=>{const current=globalNotices.get(n.id);if(current?.timer)clearTimeout(current.timer);globalNotices.delete(n.id);renderGlobalNotices();};item.addEventListener("click",dismiss);item.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();dismiss();}});}
       const icon=document.createElement("span");icon.className="global-notice-icon";icon.textContent=n.loading?"◌":n.error?"!":"✓";
       const text=document.createElement("span");text.className="global-notice-text";text.textContent=n.text;item.append(icon,text);
-      if(n.error){const close=document.createElement("button");close.type="button";close.className="global-notice-close";close.textContent="×";close.setAttribute("aria-label","Закрыть");close.addEventListener("click",()=>{globalNotices.delete(n.id);renderGlobalNotices();});item.append(close);}
+      if(n.error&&!n.loginError){const close=document.createElement("button");close.type="button";close.className="global-notice-close";close.textContent="×";close.setAttribute("aria-label","Закрыть");close.addEventListener("click",event=>{event.stopPropagation();if(n.timer)clearTimeout(n.timer);globalNotices.delete(n.id);renderGlobalNotices();});item.append(close);}
       host.append(item);
     });
   }
@@ -217,14 +224,18 @@
     const old=globalNotices.get(id);if(old?.timer)clearTimeout(old.timer);
     if(!value){globalNotices.delete(id);renderGlobalNotices();return;}
     const loading=/ожидайте|добавляем|проверяем|выполняем|сохраняем|обновляем|отправляем|подключаем|загружаем|изменяем|приостанавливаем|возобновляем/i.test(value);
-    const notice={id,text:String(value),error,loading,created:++noticeSequence,timer:null};
-    if(!error&&!loading)notice.timer=setTimeout(()=>{globalNotices.delete(id);renderGlobalNotices();},4000);
+    const loginError=!!error&&/^login(?:-|$)/i.test(id);
+    const recoverable=!!error&&!loginError&&/не удалось связаться|сервер отвечает слишком долго|повторите подключение|не удалось загрузить данные|network|timeout|тайм-аут/i.test(String(value));
+    const notice={id,text:String(value),error,loading,loginError,recoverable,created:++noticeSequence,timer:null};
+    if(loginError)notice.timer=setTimeout(()=>{if(globalNotices.get(id)===notice){globalNotices.delete(id);renderGlobalNotices();}},4500);
+    else if(!error&&!loading)notice.timer=setTimeout(()=>{if(globalNotices.get(id)===notice){globalNotices.delete(id);renderGlobalNotices();}},4000);
     globalNotices.set(id,notice);
     if(globalNotices.size>4){const oldest=[...globalNotices.values()].sort((x,y)=>x.created-y.created)[0];if(oldest?.timer)clearTimeout(oldest.timer);globalNotices.delete(oldest.id);}
     renderGlobalNotices();
   }
   function showLoading(text){message("global-loading",text||"Выполняем действие…");}
   function hideLoading(){message("global-loading","");}
+  function clearRecoveredControlNotice(){const notice=globalNotices.get("control-message");if(notice?.recoverable){if(notice.timer)clearTimeout(notice.timer);globalNotices.delete("control-message");renderGlobalNotices();}}
   async function moveOptimistic(songId,direction){
     if(busy||!lastState)return;optimisticOps++;const q=[...(lastState.queue||[])],i=q.findIndex(x=>x.id===songId),j=direction==="up"?i-1:i+1;if(i<0||j<0||j>=q.length){optimisticOps=Math.max(0,optimisticOps-1);return;}[q[i],q[j]]=[q[j],q[i]];const old=lastState.queue;lastState.queue=q;renderCombinedQueue(lastState);
     message("queue-message","Обновляем порядок очереди…");try{await api("move",{songId,direction});await refresh(true);message("queue-message","Порядок очереди обновлён.");}catch(e){lastState.queue=old;renderCombinedQueue(lastState);message("queue-message",e.message,true);}finally{optimisticOps=Math.max(0,optimisticOps-1);await refresh(true);}
@@ -309,7 +320,7 @@
     refreshPromise=(async()=>{try{
         const result=await api("state",{});
         if(!result||!result.state||!Array.isArray(result.state.queue)||!result.state.settings)throw new Error("Сервер вернул неполные данные панели. Проверьте версию Apps Script и подключение к таблице.");
-        retryDelay=2000;nextRefreshAt=0;
+        retryDelay=2000;nextRefreshAt=0;clearRecoveredControlNotice();
         if(!queueDragActive){
           if(adminToken&&optimisticOps===0&&!playbackActionBusy){render(result.state);}
           else if(!adminToken){lastState=result.state;renderPlayback(result.state);$("startup-loading")?.classList.add("is-hidden");}
@@ -490,17 +501,18 @@
   $("clear-queue-button").addEventListener("click",()=>{if(confirm("Очистить все ожидающие песни? Ожидание затронутых гостей будет снято. История сохранится."))adminAction("clearQueue");});
   $("admin-request-form").addEventListener("submit",async e=>{
     e.preventDefault();if(adminSongBusy||pendingAdminSong)return;
-    const song=$("admin-song-input").value.trim(),artist=$("admin-artist-input").value.trim();if(!song)return;
+    const song=$("admin-song-input").value.trim(),artist=$("admin-artist-input").value.trim(),performerCount=selectedPerformerCount();if(!song)return;
     const startedAt=Date.now();
-    adminSongBusy=true;pendingAdminSong={song,artist,id:"admin-pending-"+startedAt,startedAt,requester:adminUsername,acknowledged:false};
+    adminSongBusy=true;pendingAdminSong={song,artist,performerCount,id:"admin-pending-"+startedAt,startedAt,requester:adminUsername,acknowledged:false};
     const fields=$("admin-request-fields"),button=$("admin-request-button");
     if(fields)fields.querySelectorAll("input").forEach(input=>input.disabled=true);
+    setPerformerSelectorDisabled(true);
     button.disabled=true;button.classList.add("is-loading");button.textContent="Добавить в очередь";
     message("admin-request-message","Добавляем песню в очередь...");
     if(lastState)renderCombinedQueue(lastState);
     try{
       let result;
-      try{result=await api("add",{song,artist,requester:adminUsername,adminToken});}
+      try{result=await api("add",{song,artist,performerCount,requester:adminUsername,adminToken});}
       catch(error){
         if(!isUncertainRequestError(error))throw error;
         message("admin-request-message","Проверяем, успел ли сервер сохранить заказ...");
@@ -521,7 +533,7 @@
       if(lastState)renderCombinedQueue(lastState);
       await refresh(true);
     }finally{
-      adminSongBusy=false;if(fields)fields.querySelectorAll("input").forEach(input=>input.disabled=false);
+      adminSongBusy=false;if(fields)fields.querySelectorAll("input").forEach(input=>input.disabled=false);setPerformerSelectorDisabled(false);
       button.disabled=false;button.classList.remove("is-loading");button.textContent="Добавить в очередь";
       if(lastState)renderCombinedQueue(lastState);
     }

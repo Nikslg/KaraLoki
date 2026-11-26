@@ -1,12 +1,12 @@
 /**
- * KaraLoki v1.9.5.2 — Google Apps Script backend.
+ * KaraLoki v1.9.5.3 — Google Apps Script backend.
  * Guest identity is the approved display name (case-insensitive matching).
  * Device IDs and room codes are no longer used. Google Sheets remains the database.
  * Admin identity and PIN are stored in the private Admin sheet. Admin sessions are server-validated.
  */
-const QUEUE_HEADERS = ["id","song","artist","requester","status","createdAt","position"];
+const QUEUE_HEADERS = ["id","song","artist","requester","status","createdAt","position","performerCount"];
 const PLAYBACK_HEADERS = ["key","value"];
-const HISTORY_HEADERS = ["id","song","artist","requester","result","playedAt","hidden","entryId","cleared"];
+const HISTORY_HEADERS = ["id","song","artist","requester","result","playedAt","hidden","entryId","cleared","performerCount"];
 const USER_HEADERS = ["name","nameKey","status","cooldownUntil","bannedUntil","createdAt","updatedAt"] ;
 const SESSION_HEADERS = ["nameKey","name","token","lastHeartbeat","clientInfo","lastLogin"];
 const DEFAULT_SONG_SECONDS = 300;
@@ -210,10 +210,13 @@ function renameSession_(oldName,newName){const key=nameKey_(oldName),newKey=name
 
 function addSong_(p) {
   const song = clean_(p.song,140), artist = clean_(p.artist,100);
+  const performerCount = ["Соло","Дуо","Любое"].includes(String(p.performerCount||"")) ? String(p.performerCount) : "Любое";
   const admin = validAdminSession_(p.adminToken);
   const requester = clean_(admin ? getAdminRecord_().username : p.requester,32), key = nameKey_(requester);
   if (!song || !requester) throw new Error("Укажите название песни и имя.");
   return withLock_(() => {
+    // Add the new metadata column lazily; no full setup/migration run is required.
+    ensureSheet_(getSS_(), "Queue", QUEUE_HEADERS);
     const user = admin ? null : findUser_(key), now = Date.now();
     if (!admin) {
       if (truthy_(getSettings_().eventMode)) throw new Error("Приём заявок временно приостановлен.");
@@ -227,7 +230,9 @@ function addSong_(p) {
     const sh = getSS_().getSheetByName("Queue"), rows = getRows_(sh);
     if (!admin && rows.some(r => nameKey_(r.requester) === key && ["Waiting","Playing"].includes(String(r.status)))) throw new Error("У вас уже есть активный заказ. Дождитесь его исполнения.");
     const id = Utilities.getUuid(), pos = rows.filter(r => r.status === "Waiting").length + 1;
-    sh.appendRow([id,song,artist,requester,"Waiting",new Date(),pos]);
+    const record={id,song,artist,requester,status:"Waiting",createdAt:new Date(),position:pos,performerCount};
+    const headers=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(String);
+    sh.appendRow(headers.map(header=>Object.prototype.hasOwnProperty.call(record,header)?record[header]:""));
     if (!admin) updateUser_(key,{cooldownUntil:now + getSettings_().cooldownSeconds*1000,updatedAt:new Date()});
     ensureCurrent_();
     return {ok:true,message:"Песня добавлена в очередь.",songId:id,createdAt:now,cooldownSeconds:admin?0:getSettings_().cooldownSeconds};
@@ -248,13 +253,13 @@ function stateWhileLocked_(admin, guestName, sessionToken) {
   const queue = rows.filter(r => r.status === "Waiting").sort((a,b)=>Number(a.position)-Number(b.position)).map(publicSong_);
   const historyRows = getRows_(ss.getSheetByName("History"));
   const visibleHistory = historyRows.filter(h => !truthy_(h.hidden) && ["Completed","Skipped","Interrupted","Removed","Replayed"].includes(String(h.result)));
-  const history = visibleHistory.filter(h=>!truthy_(h.cleared)).slice(-200).reverse().map(h => ({id:h.id,historyId:h.entryId,song:h.song,artist:h.artist,requester:h.requester,result:h.result,playedAt:h.playedAt}));
+  const history = visibleHistory.filter(h=>!truthy_(h.cleared)).slice(-200).reverse().map(h => ({id:h.id,historyId:h.entryId,song:h.song,artist:h.artist,requester:h.requester,result:h.result,playedAt:h.playedAt,performerCount:["Соло","Дуо","Любое"].includes(String(h.performerCount||""))?String(h.performerCount):"Любое"}));
   const playedHistory = visibleHistory.filter(h => ["Completed","Skipped","Interrupted","Replayed"].includes(String(h.result)));
   const previousCutoff = serverNow - 60 * 60 * 1000;
   const previous = playedHistory.filter(h => {
     const finishedAt = new Date(h.playedAt).getTime();
     return Number.isFinite(finishedAt) && finishedAt >= previousCutoff && finishedAt <= serverNow;
-  }).slice(-2).map(h => ({id:h.id,historyId:h.entryId,song:h.song,artist:h.artist,requester:h.requester,result:h.result,playedAt:new Date(h.playedAt).toISOString()}));
+  }).slice(-2).map(h => ({id:h.id,historyId:h.entryId,song:h.song,artist:h.artist,requester:h.requester,result:h.result,playedAt:new Date(h.playedAt).toISOString(),performerCount:["Соло","Дуо","Любое"].includes(String(h.performerCount||""))?String(h.performerCount):"Любое"}));
   const out = {current:current?publicSong_(current):null,queue,history,previous,paused:String(pb.paused)==="true",remainingSeconds:current?remaining:null,serverNow,expiresAt,eventMode:settings.eventMode,settings};
   if (admin) {
     const sessions=getRows_(ss.getSheetByName("Sessions"));
@@ -271,7 +276,7 @@ function stateWhileLocked_(admin, guestName, sessionToken) {
   }
   return out;
 }
-function publicSong_(r) { return {id:r.id,song:r.song,artist:r.artist,requester:r.requester,requestedAt:r.createdAt}; }
+function publicSong_(r) { return {id:r.id,song:r.song,artist:r.artist,requester:r.requester,requestedAt:r.createdAt,performerCount:["Соло","Дуо","Любое"].includes(String(r.performerCount||""))?String(r.performerCount):"Любое"}; }
 function formatSeconds_(s) { s=Math.max(0,Number(s)||0); return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0"); }
 
 function approveUser_(name) {
@@ -370,7 +375,7 @@ function pause_(){const pb=getPlayback_();if(!pb.currentSongId||String(pb.paused
 function resume_(){const pb=getPlayback_();if(!pb.currentSongId||String(pb.paused)!=="true")return;const remaining=Number(pb.remainingSeconds||getSettings_().songSeconds);setPlayback_({paused:"false",startedAt:new Date(Date.now()-(getSettings_().songSeconds-remaining)*1000).toISOString()});}
 function moveQueueItem_(id,direction){const rows=getRows_(getSS_().getSheetByName("Queue")).filter(r=>r.status==="Waiting").sort((a,b)=>Number(a.position)-Number(b.position));const i=rows.findIndex(r=>r.id===id),j=direction==="up"?i-1:direction==="down"?i+1:-1;if(i<0)throw new Error("Песня уже не находится в очереди.");if(j<0||j>=rows.length)return;const a=rows[i],b=rows[j];updatePosition_(a.id,Number(b.position));updatePosition_(b.id,Number(a.position));}
 function removeQueueItem_(id){const row=getRows_(getSS_().getSheetByName("Queue")).find(r=>r.id===id&&r.status==="Waiting");if(!row)throw new Error("Песня уже не находится в очереди.");appendHistory_(row,"Removed");updateQueueStatus_(id,"Removed");const key=nameKey_(row.requester);if(key&&findUser_(key))updateUser_(key,{cooldownUntil:0,updatedAt:new Date()});renumberQueue_();}
-function appendHistory_(r,result){getSS_().getSheetByName("History").appendRow([r.id,r.song,r.artist,r.requester,result,new Date(),false,Utilities.getUuid()]);}
+function appendHistory_(r,result){const ss=getSS_();ensureSheet_(ss,"History",HISTORY_HEADERS);const sh=ss.getSheetByName("History"),record={id:r.id,song:r.song,artist:r.artist,requester:r.requester,result,playedAt:new Date(),hidden:false,entryId:Utilities.getUuid(),cleared:false,performerCount:["Соло","Дуо","Любое"].includes(String(r.performerCount||""))?String(r.performerCount):"Любое"},headers=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(String);sh.appendRow(headers.map(header=>Object.prototype.hasOwnProperty.call(record,header)?record[header]:""));}
 function setLatestHistoryResult_(id,result){const sh=getSS_().getSheetByName("History"),v=sh.getDataRange().getValues();for(let i=v.length-1;i>=1;i--)if(String(v[i][0])===id){sh.getRange(i+1,5).setValue(result);return;}}
 function setHistoryHidden_(entryId,hidden){const sh=getSS_().getSheetByName("History"),v=sh.getDataRange().getValues(),headers=v[0].map(String),idCol=headers.indexOf("entryId"),hiddenCol=headers.indexOf("hidden");for(let i=1;i<v.length;i++)if(String(v[i][idCol])===entryId){sh.getRange(i+1,hiddenCol+1).setValue(hidden);return;}throw new Error("Запись истории не найдена.");}
 function deleteHistory_(entryId){const sh=getSS_().getSheetByName("History"),v=sh.getDataRange().getValues(),headers=v[0].map(String),idCol=headers.indexOf("entryId");for(let i=v.length-1;i>=1;i--)if(String(v[i][idCol])===entryId){sh.deleteRow(i+1);return;}throw new Error("Запись истории не найдена.");}
