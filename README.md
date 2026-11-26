@@ -1,8 +1,16 @@
-# KaraLoki v1.9.5.3
+# KaraLoki v1.9.5.4
 
 
 KaraLoki karaoke queue. The Public Queue and Admin interface remain hosted on GitHub Pages. Google Apps Script remains the backend and Google Sheets remains the database.
 
+
+## v1.9.5.4 — guest PIN authentication and persistent sessions
+
+- Added a separate guest PIN authentication step after name entry.
+- New names create a pending approval request only after a PIN has been established.
+- Existing users can establish a PIN when none is set; Admin can reset a user's PIN without changing approval or cooldown state.
+- Added optional remembered login for guests and Admin using browser-stored session tokens (PINs are not stored).
+- Moved global notifications to 22% viewport height and removed the duplicate override.
 
 ## v1.9.5.3 — performer count and notification recovery
 - Added a compact three-way performer-count selector (`Соло`, `Дуо`, `Любое`) to both Public and Admin song-request forms. `Любое` is selected by default; selector controls remain slim and do not exceed the text-input height.

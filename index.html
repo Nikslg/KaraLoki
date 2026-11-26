@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090914">
-  <title>KaraLoki v1.9.5.3 — Очередь караоке</title>
-  <link rel="stylesheet" href="css/style.css?v=1953">
+  <title>KaraLoki v1.9.5.4 — Очередь караоке</title>
+  <link rel="stylesheet" href="css/style.css?v=1954">
 </head>
 <body>
   <div id="global-notifications" class="global-notifications" aria-live="polite" aria-atomic="false"></div>
@@ -32,6 +32,17 @@
       </form>
     </section>
 
+    <section class="panel hidden" id="guest-pin-panel">
+      <div class="section-heading"><h2>Вход по PIN-коду</h2><button type="button" class="quiet compact" id="guest-pin-logout">Выйти</button></div>
+      <p class="small muted" id="guest-pin-hint">Введите свой четырёхзначный PIN-код.</p>
+      <form id="guest-pin-form">
+        <label for="guest-pin-input">PIN-код (4 цифры)</label>
+        <input id="guest-pin-input" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="current-password" placeholder="••••" required>
+        <label class="visibility-toggle"><input id="guest-keep-logged" type="checkbox"><span>Оставаться в системе</span></label>
+        <button type="submit" class="primary" id="guest-pin-button">Войти</button>
+        <p id="guest-pin-message" class="message" aria-live="polite"></p>
+      </form>
+    </section>
     <section class="panel hidden" id="guest-pending-panel">
       <h2>Ожидайте подтверждения</h2>
       <p id="pending-message" class="message" aria-live="polite">Ожидайте подтверждения Администратора.</p>
@@ -92,8 +103,8 @@
 
     <footer class="footer footer-nav muted"><span aria-current="page">Публичная панель</span><a href="queue.html">Страница Очередей</a><a href="admin.html">Панель ведущего</a></footer>
   </main>
-  <script src="js/config.js?v=1953"></script>
-  <script src="js/state-sync.js?v=1953"></script>
-  <script src="js/app.js?v=1953"></script>
+  <script src="js/config.js?v=1954"></script>
+  <script src="js/state-sync.js?v=1954"></script>
+  <script src="js/app.js?v=1954"></script>
 </body>
 </html>
