@@ -1,8 +1,19 @@
-# KaraLoki v1.9.5.4
+# KaraLoki v1.9.5.4.1
 
 
 KaraLoki karaoke queue. The Public Queue and Admin interface remain hosted on GitHub Pages. Google Apps Script remains the backend and Google Sheets remains the database.
 
+
+## v1.9.5.4.1 — guest login flow correction
+
+- Name entry now uses a temporary candidate identity. It is not written into the authenticated guest identity or persisted before PIN setup/login succeeds.
+- Background state refreshes cannot move a candidate-name user to Pending/Denied screens while the PIN challenge is in progress.
+- New users reach approval only after PIN creation succeeds. Existing Pending users reach the waiting screen only after successful PIN authentication.
+- A previously Denied name is offered PIN setup again; after PIN setup it is returned to Pending for a fresh approval decision.
+- The pending-page `Изменить имя` and `Выйти` buttons now share the same compact button sizing.
+- Frontend cache tokens and version labels updated to v1.9.5.4.1.
+
+**Deployment note:** this release adds/uses the `guestPinChallenge` backend action. Replace `Code.gs` from this archive and deploy a **new Apps Script web-app version** as well as uploading the frontend. Updating GitHub Pages alone can still produce `Unknown action.` when the existing Apps Script deployment is old. Keep the same `/exec` deployment URL when editing the existing deployment.
 
 ## v1.9.5.4 — guest PIN authentication and persistent sessions
 

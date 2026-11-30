@@ -1,10 +1,10 @@
 (() => {
-  // KaraLoki v1.9.5.4 — guest client.
+  // KaraLoki v1.9.5.4.1 — guest client.
   "use strict";
   const cfg = window.KARALOKI_CONFIG || {}, $ = id => document.getElementById(id);
   const NAME_KEY = "karaloki_guest_name", SESSION_KEY="karaloki_guest_session", KEEP_KEY="karaloki_guest_keep";
   const savedStore=localStorage.getItem(KEEP_KEY)==="true"?localStorage:sessionStorage;
-  let guestName = savedStore.getItem(NAME_KEY) || "";
+  let guestName = savedStore.getItem(NAME_KEY) || "", candidateName = "";
   let sessionToken=savedStore.getItem(SESSION_KEY)||"",heartbeatTimer=null,heartbeatInFlight=null,renameInProgress=false;
   const rememberedGuest = localStorage.getItem(KEEP_KEY)==="true";
   let lastState = null, countdownTarget = null, countdownPaused = false, initialLoadDone = false, serverOffsetMs = 0;
@@ -123,7 +123,7 @@
     countdownPaused=!!state.paused;serverOffsetMs=Number(state.serverNow||Date.now())-Date.now();countdownTarget=current&&!countdownPaused&&state.expiresAt?Number(state.expiresAt):(current&&!countdownPaused?Date.now()+serverOffsetMs+Math.max(0,Number(state.remainingSeconds)||0)*1000:null);zeroRefreshRequested=false;
     $("countdown").textContent=current?time(state.remainingSeconds):"—";$("countdown").classList.toggle("paused",countdownPaused);
     renderQueue(state);
-    if(!$("guest-pin-panel").classList.contains("hidden"))return;
+    if(candidateName || !$("guest-pin-panel").classList.contains("hidden"))return;
     if(guestName&&state.guest){
       const g=state.guest;
       if(g.status==="Confirmed"){
@@ -169,14 +169,21 @@
     return refreshPromise;
   }
   async function login(name){
-    guestName=name;$("guest-pin-input").value="";msg("guest-pin-message","");
-    const challenge=await api("guestPinChallenge",{name});window.__klGuestChallenge=challenge;
-    $("guest-pin-hint").textContent=challenge.needsSetup?"Создайте четырёхзначный PIN-код для этого имени.":"Введите свой четырёхзначный PIN-код.";
-    $("guest-pin-button").textContent=challenge.needsSetup?"Создать PIN и продолжить":"Войти";
-    showOnly("guest-pin-panel");$("guest-pin-input").focus();
+    candidateName=name;
+    $("guest-pin-input").value="";msg("guest-pin-message","");
+    try{
+      const challenge=await api("guestPinChallenge",{name});
+      if(candidateName!==name)return;
+      if(!challenge||!challenge.nonce)throw new Error("Сервер не вернул проверку входа. Попробуйте ещё раз.");
+      window.__klGuestChallenge=challenge;
+      $("guest-pin-hint").textContent=challenge.needsSetup?"Создайте четырёхзначный PIN-код для этого имени.":"Введите свой четырёхзначный PIN-код.";
+      $("guest-pin-button").textContent=challenge.needsSetup?"Создать PIN и продолжить":"Войти";
+      showOnly("guest-pin-panel");$("guest-pin-input").focus();
+    }catch(err){candidateName="";window.__klGuestChallenge=null;showOnly("guest-login-panel");throw err;}
   }
   async function submitGuestPin(){
-    const pin=$("guest-pin-input").value.trim(),challenge=window.__klGuestChallenge;
+    const pin=$("guest-pin-input").value.trim(),challenge=window.__klGuestChallenge,name=candidateName||guestName;
+    if(!name)throw new Error("Сначала введите имя.");
     if(!/^\d{4}$/.test(pin))throw new Error("PIN должен состоять ровно из четырёх цифр.");
     if(!challenge)throw new Error("Проверка входа устарела. Введите имя заново.");
     if(!window.crypto?.subtle)throw new Error("Для безопасного входа нужен современный браузер с HTTPS.");
@@ -185,13 +192,13 @@
     if(challenge.needsSetup){
       const salt=challenge.salt||Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b=>b.toString(16).padStart(2,"0")).join("");
       const verifier=await digest(salt+":"+pin),proof=await digest(verifier+":"+challenge.nonce);
-      const set=await api("guestPinSet",{name:guestName,verifier,nonce:challenge.nonce,salt,proof});
-      if(set.status==="pending"){persistGuestIdentity(keep,false);showOnly("guest-pending-panel");$("pending-name").textContent=set.name||guestName;msg("pending-message",set.isNew?"PIN создан. Запрос отправлен ведущему. Ожидайте подтверждения.":"PIN создан. Ожидайте подтверждения ведущего.");return;}
-      const next=await api("guestPinChallenge",{name:guestName}),v=await digest(next.salt+":"+pin),p=await digest(v+":"+next.nonce);
-      const auth=await api("guestPinLogin",{name:guestName,nonce:next.nonce,proof:p,clientInfo:clientInfo()});await finishGuestLogin(auth,keep);return;
+      const set=await api("guestPinSet",{name,verifier,nonce:challenge.nonce,salt,proof});
+      if(set.status==="pending"){guestName=set.name||name;candidateName="";persistGuestIdentity(keep,false);showOnly("guest-pending-panel");$("pending-name").textContent=guestName;msg("pending-message",set.isNew?"PIN создан. Запрос отправлен ведущему. Ожидайте подтверждения.":"PIN создан. Ожидайте подтверждения ведущего.");return;}
+      const next=await api("guestPinChallenge",{name}),v=await digest(next.salt+":"+pin),p=await digest(v+":"+next.nonce);
+      const auth=await api("guestPinLogin",{name,nonce:next.nonce,proof:p,clientInfo:clientInfo()});await finishGuestLogin(auth,keep);return;
     }
     const verifier=await digest(challenge.salt+":"+pin),proof=await digest(verifier+":"+challenge.nonce);
-    await finishGuestLogin(await api("guestPinLogin",{name:guestName,nonce:challenge.nonce,proof,clientInfo:clientInfo()}),keep);
+    await finishGuestLogin(await api("guestPinLogin",{name,nonce:challenge.nonce,proof,clientInfo:clientInfo()}),keep);
   }
   function persistGuestIdentity(keep,withSession){
     const store=keep?localStorage:sessionStorage,other=keep?sessionStorage:localStorage;
@@ -199,6 +206,7 @@
     if(withSession&&sessionToken)store.setItem(SESSION_KEY,sessionToken);else store.removeItem(SESSION_KEY);
   }
   async function finishGuestLogin(result,keep){
+    guestName=result.name||candidateName||guestName;candidateName="";
     if(result.status==="sessionOccupied"){stopHeartbeat();sessionToken="";showOnly("guest-session-occupied-panel");$("session-occupied-message").textContent=`Имя «${result.name||guestName}» уже используется на другом устройстве.`;return;}
     guestName=result.name||guestName;
     if(result.status==="pending"){persistGuestIdentity(keep,false);showOnly("guest-pending-panel");$("pending-name").textContent=guestName;msg("pending-message","Ожидайте подтверждения ведущего.");return;}
@@ -232,7 +240,7 @@
   ["pending-rename","confirmed-rename"].forEach(id=>$(id)?.addEventListener("click",changeGuestName));
   function logout(){stopHeartbeat();
     if(guestName&&sessionToken)api("releaseSession",{name:guestName,sessionToken}).catch(()=>{});
-    guestName="";sessionToken="";[localStorage,sessionStorage].forEach(st=>{st.removeItem(SESSION_KEY);st.removeItem(NAME_KEY);});cooldownUntil=0;banUntil=0;lastState=null;
+    guestName="";candidateName="";sessionToken="";window.__klGuestChallenge=null;[localStorage,sessionStorage].forEach(st=>{st.removeItem(SESSION_KEY);st.removeItem(NAME_KEY);});cooldownUntil=0;banUntil=0;lastState=null;
     $("guest-name-input").value="";msg("guest-login-message","");msg("pending-message","");msg("request-message","");
     showOnly("guest-login-panel");
   }
@@ -246,7 +254,7 @@
   });
   ["pending-logout","banned-logout","guest-logout"].forEach(id=>$(id).addEventListener("click",logout));
   $("guest-pin-form").addEventListener("submit",async e=>{e.preventDefault();if(busy)return;busy=true;$("guest-pin-button").disabled=true;msg("guest-pin-message","Проверяем PIN…");try{await submitGuestPin();}catch(err){msg("guest-pin-message",err.message,true);}finally{busy=false;$("guest-pin-button").disabled=false;}});
-  $("guest-pin-logout").addEventListener("click",()=>{guestName="";sessionToken="";window.__klGuestChallenge=null;showOnly("guest-login-panel");$("guest-name-input").value="";});
+  $("guest-pin-logout").addEventListener("click",()=>{candidateName="";window.__klGuestChallenge=null;$("guest-pin-input").value="";msg("guest-pin-message","");showOnly("guest-login-panel");$("guest-name-input").value="";});
   function clientInfo(){
     const platform=navigator.userAgent.includes("Windows")?"Windows":navigator.userAgent.includes("Mac")?"macOS":navigator.userAgent.includes("Android")?"Android":navigator.userAgent.includes("iPhone")?"iPhone":"Browser";
     const browser=navigator.userAgent.includes("Edg/")?"Edge":navigator.userAgent.includes("Chrome/")?"Chrome":navigator.userAgent.includes("Firefox/")?"Firefox":navigator.userAgent.includes("Safari/")?"Safari":"Browser";

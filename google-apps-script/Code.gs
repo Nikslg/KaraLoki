@@ -1,5 +1,5 @@
 /**
- * KaraLoki v1.9.5.4 — Google Apps Script backend.
+ * KaraLoki v1.9.5.4.1 — Google Apps Script backend.
  * Guest identity is the approved display name (case-insensitive matching).
  * Device IDs and room codes are no longer used. Google Sheets remains the database.
  * Admin identity and PIN are stored in the private Admin sheet. Admin sessions are server-validated.
@@ -162,7 +162,7 @@ function guestPinChallenge_(p){
   return withLock_(()=>{
     const cache=CacheService.getScriptCache(),lockKey="kl_guest_lock_"+sha256Hex_(key);
     if(cache.get(lockKey))throw new Error("Слишком много попыток входа. Повторите через 15 минут.");
-    const user=findUser_(key),salt=user&&user.pinSalt?String(user.pinSalt):"",nonce=Utilities.getUuid()+Utilities.getUuid();
+    const user=findUser_(key),isDenied=!!(user&&String(user.status)==="Denied"),salt=user&&!isDenied&&user.pinSalt?String(user.pinSalt):"",nonce=Utilities.getUuid()+Utilities.getUuid();
     CacheService.getScriptCache().put("kl_guest_pin_"+sha256Hex_(key),JSON.stringify({nonce,salt}),90);
     return {ok:true,nonce,salt,needsSetup:!salt};
   });
