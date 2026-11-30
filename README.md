@@ -195,3 +195,16 @@ This release includes an Apps Script optimization in `google-apps-script/Code.gs
 - Admin and guest song-request confirmation polling is bounded, so forms cannot remain locked indefinitely when state refreshes fail or lag.
 - Successful admin rejection removes the pending card immediately after the server acknowledges the action; the next state refresh reconciles the lists.
 - Pending and accepted user lists scroll vertically with visible scrollbars while horizontal overflow remains hidden (preventing the duplicate horizontal scrollbar).
+
+
+## v1.9.5.4.2 — guest PIN challenge and login loading fixes
+
+- Guest PIN challenges are now stored independently by unique nonce, so a second tab or login attempt no longer overwrites the first challenge.
+- PIN setup validates the matching username/challenge and only consumes the challenge after successful proof verification.
+- Failed PIN login consumes only its own challenge; the guest client automatically requests a fresh challenge after an expired or invalid challenge so the user can retry without returning to the name screen.
+- Login notifications are cleared when their associated step completes or the screen changes; stale name/PIN loading notices no longer remain on the pending or public page.
+- PIN setup uses operation-specific wording ("Создаём PIN-код…").
+- The existing full-screen loading animation starts immediately when the user submits a PIN, remains visible during verification and queue initialization, and is dismissed on completion or error.
+- Updated page titles and cache-busting tokens to v1.9.5.4.2.
+
+**Deployment:** Upload the frontend files and replace the Apps Script `Code.gs`, then deploy a new Web App version. Preserve the live Apps Script `/exec` URL in `js/config.js`.

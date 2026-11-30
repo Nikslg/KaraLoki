@@ -1,5 +1,5 @@
 (() => {
-  // KaraLoki v1.9.5.4.1 — guest client.
+  // KaraLoki v1.9.5.4.2 — guest client.
   "use strict";
   const cfg = window.KARALOKI_CONFIG || {}, $ = id => document.getElementById(id);
   const NAME_KEY = "karaloki_guest_name", SESSION_KEY="karaloki_guest_session", KEEP_KEY="karaloki_guest_keep";
@@ -39,9 +39,10 @@
   function msg(id,value,error=false){
     const old=globalNotices.get(id);if(old?.timer)clearTimeout(old.timer);
     if(!value){globalNotices.delete(id);renderGlobalNotices();return;}
-    const loading=/ожидайте|добавляем|проверяем|выполняем|сохраняем|обновляем|отправляем|подключаем|загружаем/i.test(value);
+    const loginNotice=["guest-login-message","guest-pin-message","pending-message"].includes(id);
+    const loading=loginNotice?/проверяем|создаём|создаем/i.test(value):/ожидайте|добавляем|проверяем|создаём|создаем|выполняем|сохраняем|обновляем|отправляем|подключаем|загружаем/i.test(value);
     const notice={id,text:String(value),error,loading,created:++noticeSequence,timer:null};
-    if(!error&&!loading)notice.timer=setTimeout(()=>{globalNotices.delete(id);renderGlobalNotices();},4000);
+    if((!error&&!loading)||(error&&loginNotice))notice.timer=setTimeout(()=>{globalNotices.delete(id);renderGlobalNotices();},loginNotice?4500:4000);
     globalNotices.set(id,notice);
     if(globalNotices.size>4){const oldest=[...globalNotices.values()].sort((x,y)=>x.created-y.created)[0];if(oldest?.timer)clearTimeout(oldest.timer);globalNotices.delete(oldest.id);}
     renderGlobalNotices();
@@ -178,8 +179,23 @@
       window.__klGuestChallenge=challenge;
       $("guest-pin-hint").textContent=challenge.needsSetup?"Создайте четырёхзначный PIN-код для этого имени.":"Введите свой четырёхзначный PIN-код.";
       $("guest-pin-button").textContent=challenge.needsSetup?"Создать PIN и продолжить":"Войти";
+      msg("guest-login-message","");
       showOnly("guest-pin-panel");$("guest-pin-input").focus();
     }catch(err){candidateName="";window.__klGuestChallenge=null;showOnly("guest-login-panel");throw err;}
+  }
+  function showLoginLoading(text){
+    const overlay=$("startup-loading"),label=$("startup-loading-text");
+    if(overlay&&label){label.textContent=text||"Проверяем данные…";overlay.classList.remove("is-hidden");}
+  }
+  function hideLoginLoading(){ $("startup-loading")?.classList.add("is-hidden"); }
+  async function renewGuestChallenge(){
+    const name=candidateName||guestName;
+    if(!name)return;
+    const fresh=await api("guestPinChallenge",{name});
+    if(!fresh||!fresh.nonce)throw new Error("Не удалось обновить проверку входа. Введите имя заново.");
+    window.__klGuestChallenge=fresh;
+    $("guest-pin-hint").textContent=fresh.needsSetup?"Создайте четырёхзначный PIN-код для этого имени.":"Введите свой четырёхзначный PIN-код.";
+    $("guest-pin-button").textContent=fresh.needsSetup?"Создать PIN и продолжить":"Войти";
   }
   async function submitGuestPin(){
     const pin=$("guest-pin-input").value.trim(),challenge=window.__klGuestChallenge,name=candidateName||guestName;
@@ -193,7 +209,7 @@
       const salt=challenge.salt||Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b=>b.toString(16).padStart(2,"0")).join("");
       const verifier=await digest(salt+":"+pin),proof=await digest(verifier+":"+challenge.nonce);
       const set=await api("guestPinSet",{name,verifier,nonce:challenge.nonce,salt,proof});
-      if(set.status==="pending"){guestName=set.name||name;candidateName="";persistGuestIdentity(keep,false);showOnly("guest-pending-panel");$("pending-name").textContent=guestName;msg("pending-message",set.isNew?"PIN создан. Запрос отправлен ведущему. Ожидайте подтверждения.":"PIN создан. Ожидайте подтверждения ведущего.");return;}
+      if(set.status==="pending"){msg("guest-pin-message","");msg("guest-login-message","");hideLoginLoading();guestName=set.name||name;candidateName="";persistGuestIdentity(keep,false);showOnly("guest-pending-panel");$("pending-name").textContent=guestName;msg("pending-message",set.isNew?"PIN создан. Запрос отправлен ведущему. Ожидайте подтверждения.":"PIN создан. Ожидайте подтверждения ведущего.");return;}
       const next=await api("guestPinChallenge",{name}),v=await digest(next.salt+":"+pin),p=await digest(v+":"+next.nonce);
       const auth=await api("guestPinLogin",{name,nonce:next.nonce,proof:p,clientInfo:clientInfo()});await finishGuestLogin(auth,keep);return;
     }
@@ -207,13 +223,14 @@
   }
   async function finishGuestLogin(result,keep){
     guestName=result.name||candidateName||guestName;candidateName="";
-    if(result.status==="sessionOccupied"){stopHeartbeat();sessionToken="";showOnly("guest-session-occupied-panel");$("session-occupied-message").textContent=`Имя «${result.name||guestName}» уже используется на другом устройстве.`;return;}
+    if(result.status==="sessionOccupied"){hideLoginLoading();msg("guest-pin-message","");stopHeartbeat();sessionToken="";showOnly("guest-session-occupied-panel");$("session-occupied-message").textContent=`Имя «${result.name||guestName}» уже используется на другом устройстве.`;return;}
     guestName=result.name||guestName;
-    if(result.status==="pending"){persistGuestIdentity(keep,false);showOnly("guest-pending-panel");$("pending-name").textContent=guestName;msg("pending-message","Ожидайте подтверждения ведущего.");return;}
-    if(result.status==="banned"){persistGuestIdentity(keep,false);banUntil=Date.now()+Math.max(0,Number(result.banRemaining)||0)*1000;showOnly("guest-banned-panel");$("guest-ban-message").textContent=`Доступ временно ограничен ещё на ${time(result.banRemaining)}.`;return;}
+    if(result.status==="pending"){hideLoginLoading();persistGuestIdentity(keep,false);showOnly("guest-pending-panel");$("pending-name").textContent=guestName;msg("pending-message","Ожидайте подтверждения ведущего.");return;}
+    if(result.status==="banned"){hideLoginLoading();persistGuestIdentity(keep,false);banUntil=Date.now()+Math.max(0,Number(result.banRemaining)||0)*1000;showOnly("guest-banned-panel");$("guest-ban-message").textContent=`Доступ временно ограничен ещё на ${time(result.banRemaining)}.`;return;}
     sessionToken=result.sessionToken||"";persistGuestIdentity(keep,true);startHeartbeat();
-    const overlay=$("startup-loading"),loadingText=$("startup-loading-text");if(overlay&&loadingText){loadingText.textContent=`Добро пожаловать, ${guestName}!`;overlay.classList.remove("is-hidden");}
-    showOnly("public-content");$("confirmed-guest-name").textContent=guestName;await refresh(true);if(overlay&&lastState)overlay.classList.add("is-hidden");
+    showLoginLoading(`Добро пожаловать, ${guestName}!`);
+    showOnly("public-content");$("confirmed-guest-name").textContent=guestName;
+    try{await refresh(true);}finally{hideLoginLoading();}
   }
   async function changeGuestName(){
     const oldName=guestName,token=sessionToken;
@@ -250,11 +267,25 @@
     if(name.length<2)return msg("guest-login-message","Введите имя длиной не менее двух символов.",true);
     busy=true;$("guest-login-button").disabled=true;msg("guest-login-message","Проверяем имя... ожидайте");
     try{await login(name);}catch(err){msg("guest-login-message",err.message,true);}
-    finally{busy=false;$("guest-login-button").disabled=false;}
+    finally{busy=false;$("guest-login-button").disabled=false;if(!$("guest-login-panel")?.classList.contains("is-hidden"))msg("guest-login-message","");}
   });
   ["pending-logout","banned-logout","guest-logout"].forEach(id=>$(id).addEventListener("click",logout));
-  $("guest-pin-form").addEventListener("submit",async e=>{e.preventDefault();if(busy)return;busy=true;$("guest-pin-button").disabled=true;msg("guest-pin-message","Проверяем PIN…");try{await submitGuestPin();}catch(err){msg("guest-pin-message",err.message,true);}finally{busy=false;$("guest-pin-button").disabled=false;}});
-  $("guest-pin-logout").addEventListener("click",()=>{candidateName="";window.__klGuestChallenge=null;$("guest-pin-input").value="";msg("guest-pin-message","");showOnly("guest-login-panel");$("guest-name-input").value="";});
+  $("guest-pin-form").addEventListener("submit",async e=>{
+    e.preventDefault();if(busy)return;busy=true;$("guest-pin-button").disabled=true;
+    showLoginLoading(window.__klGuestChallenge?.needsSetup?"Создаём PIN-код…":"Проверяем PIN…");
+    msg("guest-pin-message",window.__klGuestChallenge?.needsSetup?"Создаём PIN-код…":"Проверяем PIN…");
+    try{await submitGuestPin();}
+    catch(err){
+      hideLoginLoading();
+      const message=String(err.message||err);
+      if(/Срок проверки истёк|Проверка входа не пройдена|Не удалось подтвердить PIN|Неверное имя или PIN|проверка входа устарела/i.test(message)){
+        try{await renewGuestChallenge();msg("guest-pin-message",/Неверное имя или PIN/i.test(message)?"Неверное имя или PIN. Проверка обновлена, попробуйте ещё раз.":"Проверка обновлена. Повторите ввод PIN-кода.",true);}
+        catch(refreshErr){window.__klGuestChallenge=null;msg("guest-pin-message",refreshErr.message,true);}
+      }else msg("guest-pin-message",message,true);
+    }
+    finally{busy=false;$("guest-pin-button").disabled=false;}
+  });
+  $("guest-pin-logout").addEventListener("click",()=>{candidateName="";window.__klGuestChallenge=null;$("guest-pin-input").value="";msg("guest-pin-message","");msg("guest-login-message","");hideLoginLoading();showOnly("guest-login-panel");$("guest-name-input").value="";});
   function clientInfo(){
     const platform=navigator.userAgent.includes("Windows")?"Windows":navigator.userAgent.includes("Mac")?"macOS":navigator.userAgent.includes("Android")?"Android":navigator.userAgent.includes("iPhone")?"iPhone":"Browser";
     const browser=navigator.userAgent.includes("Edg/")?"Edge":navigator.userAgent.includes("Chrome/")?"Chrome":navigator.userAgent.includes("Firefox/")?"Firefox":navigator.userAgent.includes("Safari/")?"Safari":"Browser";

@@ -163,7 +163,7 @@ function guestPinChallenge_(p){
     const cache=CacheService.getScriptCache(),lockKey="kl_guest_lock_"+sha256Hex_(key);
     if(cache.get(lockKey))throw new Error("Слишком много попыток входа. Повторите через 15 минут.");
     const user=findUser_(key),isDenied=!!(user&&String(user.status)==="Denied"),salt=user&&!isDenied&&user.pinSalt?String(user.pinSalt):"",nonce=Utilities.getUuid()+Utilities.getUuid();
-    CacheService.getScriptCache().put("kl_guest_pin_"+sha256Hex_(key),JSON.stringify({nonce,salt}),90);
+    CacheService.getScriptCache().put("kl_guest_pin_chal_"+sha256Hex_(nonce),JSON.stringify({nonce,salt,nameKey:key}),90);
     return {ok:true,nonce,salt,needsSetup:!salt};
   });
 }
@@ -171,10 +171,11 @@ function guestPinSet_(p){
   const name=clean_(p.name,32),key=nameKey_(name),nonce=String(p.nonce||""),salt=String(p.salt||""),proof=String(p.proof||""),verifier=String(p.verifier||"");
   if(!name||!/^[a-f0-9]{64}$/i.test(verifier))throw new Error("Не удалось подтвердить новый PIN.");
   return withLock_(()=>{
-    const cache=CacheService.getScriptCache(),ck="kl_guest_pin_"+sha256Hex_(key),raw=cache.get(ck);cache.remove(ck);
+    const cache=CacheService.getScriptCache(),ck="kl_guest_pin_chal_"+sha256Hex_(nonce),raw=cache.get(ck);
     if(!raw)throw new Error("Срок проверки истёк. Начните вход заново.");
-    const c=JSON.parse(raw);if(c.nonce!==nonce||(c.salt&&c.salt!==salt))throw new Error("Проверка входа не пройдена.");
+    const c=JSON.parse(raw);if(c.nonce!==nonce||c.nameKey!==key||(c.salt&&c.salt!==salt))throw new Error("Проверка входа не пройдена.");
     if(sha256Hex_(verifier+":"+nonce)!==proof)throw new Error("Не удалось подтвердить PIN.");
+    cache.remove(ck);
     let user=findUser_(key);
     if(!user){getSS_().getSheetByName("Users").appendRow([name,key,"Pending",0,0,new Date(),new Date(),salt,verifier]);return {ok:true,status:"pending",name,isNew:true};}
     updateUser_(key,{pinSalt:salt,pinHash:verifier,updatedAt:new Date()});
@@ -186,14 +187,16 @@ function guestPinSet_(p){
 function guestPinLogin_(p){
   const name=clean_(p.name,32),key=nameKey_(name),nonce=String(p.nonce||""),proof=String(p.proof||"");
   return withLock_(()=>{
-    const cache=CacheService.getScriptCache(),ck="kl_guest_pin_"+sha256Hex_(key),raw=cache.get(ck);cache.remove(ck);
+    const cache=CacheService.getScriptCache(),ck="kl_guest_pin_chal_"+sha256Hex_(nonce),raw=cache.get(ck);
     if(!raw)throw new Error("Срок проверки истёк. Начните вход заново.");
     const c=JSON.parse(raw),user=findUser_(key),now=Date.now();
-    if(c.nonce!==nonce||!user||!user.pinSalt||!user.pinHash||sha256Hex_(String(user.pinHash)+":"+nonce)!==proof){
+    if(c.nonce!==nonce||c.nameKey!==key||!user||!user.pinSalt||!user.pinHash||sha256Hex_(String(user.pinHash)+":"+nonce)!==proof){
+      cache.remove(ck);
       const failsKey="kl_guest_fails_"+sha256Hex_(key),fails=Number(cache.get(failsKey)||0)+1;
       if(fails>=5){cache.remove(failsKey);cache.put("kl_guest_lock_"+sha256Hex_(key),"1",900);}else cache.put(failsKey,String(fails),900);
       throw new Error("Неверное имя или PIN.");
     }
+    cache.remove(ck);
     cache.remove("kl_guest_fails_"+sha256Hex_(key));cache.remove("kl_guest_lock_"+sha256Hex_(key));
     const bannedUntil=Number(user.bannedUntil||0);
     if(bannedUntil>now)return {ok:true,status:"banned",name:user.name,banRemaining:Math.ceil((bannedUntil-now)/1000)};
