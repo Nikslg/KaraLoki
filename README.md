@@ -1,4 +1,4 @@
-# KaraLoki v1.9.5.4.1
+# KaraLoki v1.9.5.5
 
 
 KaraLoki karaoke queue. The Public Queue and Admin interface remain hosted on GitHub Pages. Google Apps Script remains the backend and Google Sheets remains the database.
@@ -208,3 +208,15 @@ This release includes an Apps Script optimization in `google-apps-script/Code.gs
 - Updated page titles and cache-busting tokens to v1.9.5.4.2.
 
 **Deployment:** Upload the frontend files and replace the Apps Script `Code.gs`, then deploy a new Web App version. Preserve the live Apps Script `/exec` URL in `js/config.js`.
+
+
+## v1.9.5.5 — guest authentication transitions and Admin icon-button visibility
+
+- PIN creation and PIN verification now use only the full-screen loading overlay; the duplicate global loading notification is cleared when PIN submission begins. Error notifications remain available when authentication fails.
+- The login loading overlay now has explicit ownership by the authentication flow. Ordinary queue renders and background refreshes cannot dismiss it while PIN authentication or the post-login queue initialization is still in progress.
+- The welcome overlay remains visible while the authenticated public page is initialized, preventing the previous page from flashing briefly before the welcome transition completes.
+- The pending-approval page now shows one useful explanation: “Ваша заявка отправлена. Вы сможете заказывать песни после подтверждения ведущим.” Redundant pending success notifications are suppressed.
+- Admin icon buttons have stronger background contrast, a clearer border and subtle elevation; hover, keyboard-focus and pressed states are more visible while preserving each action’s existing color semantics and compact sizing.
+- Corrected the README and Apps Script header version labels; all page titles and cache-busting tokens now identify v1.9.5.5.
+
+**Deployment:** Upload the frontend files and replace the Apps Script `Code.gs`, then deploy a new Apps Script Web App version. Preserve your actual Apps Script `/exec` URL in `js/config.js`. No spreadsheet reset or migration is required.

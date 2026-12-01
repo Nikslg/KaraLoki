@@ -1,5 +1,5 @@
 (() => {
-  // KaraLoki v1.9.5.4.2 — guest client.
+  // KaraLoki v1.9.5.5 — guest client.
   "use strict";
   const cfg = window.KARALOKI_CONFIG || {}, $ = id => document.getElementById(id);
   const NAME_KEY = "karaloki_guest_name", SESSION_KEY="karaloki_guest_session", KEEP_KEY="karaloki_guest_keep";
@@ -8,7 +8,7 @@
   let sessionToken=savedStore.getItem(SESSION_KEY)||"",heartbeatTimer=null,heartbeatInFlight=null,renameInProgress=false;
   const rememberedGuest = localStorage.getItem(KEEP_KEY)==="true";
   let lastState = null, countdownTarget = null, countdownPaused = false, initialLoadDone = false, serverOffsetMs = 0;
-  let cooldownUntil = 0, banUntil = 0, busy = false, pendingSongRequest = null, refreshBusy = false, refreshPromise = null, nextRefreshAt = 0, retryDelay = 2000, zeroRefreshRequested = false, playbackTransitionBusy = false;
+  let cooldownUntil = 0, banUntil = 0, busy = false, pendingSongRequest = null, refreshBusy = false, refreshPromise = null, nextRefreshAt = 0, retryDelay = 2000, zeroRefreshRequested = false, playbackTransitionBusy = false, loginLoadingActive = false;
 
   function api(action, params = {}) {
     if (!cfg.API_URL || cfg.API_URL.includes("PASTE_YOUR")) return Promise.reject(new Error("Сначала укажите URL Apps Script в файле js/config.js."));
@@ -117,7 +117,7 @@
     }
   }
   function render(state){
-    lastState=state;initialLoadDone=true;$("startup-loading")?.classList.add("is-hidden");const current=state.current;
+    lastState=state;initialLoadDone=true;if(!loginLoadingActive)$("startup-loading")?.classList.add("is-hidden");const current=state.current;
     $("current-song").textContent=current?songLabel(current):"Пока ничего не играет";
     $("current-requester").textContent=current?`Заказал(а): ${current.requester}`:"Будьте первым, кто закажет песню";
     $("playback-state").textContent=state.paused?"Пауза":(current?"Играет":"Ожидание");
@@ -184,10 +184,14 @@
     }catch(err){candidateName="";window.__klGuestChallenge=null;showOnly("guest-login-panel");throw err;}
   }
   function showLoginLoading(text){
+    loginLoadingActive=true;
     const overlay=$("startup-loading"),label=$("startup-loading-text");
     if(overlay&&label){label.textContent=text||"Проверяем данные…";overlay.classList.remove("is-hidden");}
   }
-  function hideLoginLoading(){ $("startup-loading")?.classList.add("is-hidden"); }
+  function hideLoginLoading(){
+    loginLoadingActive=false;
+    $("startup-loading")?.classList.add("is-hidden");
+  }
   async function renewGuestChallenge(){
     const name=candidateName||guestName;
     if(!name)return;
@@ -209,7 +213,7 @@
       const salt=challenge.salt||Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b=>b.toString(16).padStart(2,"0")).join("");
       const verifier=await digest(salt+":"+pin),proof=await digest(verifier+":"+challenge.nonce);
       const set=await api("guestPinSet",{name,verifier,nonce:challenge.nonce,salt,proof});
-      if(set.status==="pending"){msg("guest-pin-message","");msg("guest-login-message","");hideLoginLoading();guestName=set.name||name;candidateName="";persistGuestIdentity(keep,false);showOnly("guest-pending-panel");$("pending-name").textContent=guestName;msg("pending-message",set.isNew?"PIN создан. Запрос отправлен ведущему. Ожидайте подтверждения.":"PIN создан. Ожидайте подтверждения ведущего.");return;}
+      if(set.status==="pending"){msg("guest-pin-message","");msg("guest-login-message","");msg("pending-message","");hideLoginLoading();guestName=set.name||name;candidateName="";persistGuestIdentity(keep,false);showOnly("guest-pending-panel");$("pending-name").textContent=guestName;return;}
       const next=await api("guestPinChallenge",{name}),v=await digest(next.salt+":"+pin),p=await digest(v+":"+next.nonce);
       const auth=await api("guestPinLogin",{name,nonce:next.nonce,proof:p,clientInfo:clientInfo()});await finishGuestLogin(auth,keep);return;
     }
@@ -225,12 +229,17 @@
     guestName=result.name||candidateName||guestName;candidateName="";
     if(result.status==="sessionOccupied"){hideLoginLoading();msg("guest-pin-message","");stopHeartbeat();sessionToken="";showOnly("guest-session-occupied-panel");$("session-occupied-message").textContent=`Имя «${result.name||guestName}» уже используется на другом устройстве.`;return;}
     guestName=result.name||guestName;
-    if(result.status==="pending"){hideLoginLoading();persistGuestIdentity(keep,false);showOnly("guest-pending-panel");$("pending-name").textContent=guestName;msg("pending-message","Ожидайте подтверждения ведущего.");return;}
+    if(result.status==="pending"){hideLoginLoading();msg("pending-message","");persistGuestIdentity(keep,false);showOnly("guest-pending-panel");$("pending-name").textContent=guestName;return;}
     if(result.status==="banned"){hideLoginLoading();persistGuestIdentity(keep,false);banUntil=Date.now()+Math.max(0,Number(result.banRemaining)||0)*1000;showOnly("guest-banned-panel");$("guest-ban-message").textContent=`Доступ временно ограничен ещё на ${time(result.banRemaining)}.`;return;}
     sessionToken=result.sessionToken||"";persistGuestIdentity(keep,true);startHeartbeat();
     showLoginLoading(`Добро пожаловать, ${guestName}!`);
     showOnly("public-content");$("confirmed-guest-name").textContent=guestName;
-    try{await refresh(true);}finally{hideLoginLoading();}
+    try{
+      // A refresh started before authentication may still be using the old identity.
+      // Let it finish, then fetch the queue again with the newly authenticated session.
+      if(refreshPromise)await refreshPromise;
+      await refresh(true);
+    }finally{hideLoginLoading();}
   }
   async function changeGuestName(){
     const oldName=guestName,token=sessionToken;
@@ -272,8 +281,8 @@
   ["pending-logout","banned-logout","guest-logout"].forEach(id=>$(id).addEventListener("click",logout));
   $("guest-pin-form").addEventListener("submit",async e=>{
     e.preventDefault();if(busy)return;busy=true;$("guest-pin-button").disabled=true;
+    msg("guest-pin-message","");msg("guest-login-message","");msg("pending-message","");
     showLoginLoading(window.__klGuestChallenge?.needsSetup?"Создаём PIN-код…":"Проверяем PIN…");
-    msg("guest-pin-message",window.__klGuestChallenge?.needsSetup?"Создаём PIN-код…":"Проверяем PIN…");
     try{await submitGuestPin();}
     catch(err){
       hideLoginLoading();

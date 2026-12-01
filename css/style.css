@@ -718,3 +718,21 @@ body{
 .global-notice.is-dismissible:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 @media(min-width:521px){.queue-song{font-size:1.03rem}.queue-requester{font-size:.84rem}}
+
+
+/* v1.9.5.5 — higher-contrast Admin icon actions */
+.icon-button{
+  border:1px solid rgba(150,174,205,.38);
+  box-shadow:0 2px 7px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.08);
+  transition:transform .14s ease,filter .14s ease,box-shadow .14s ease,border-color .14s ease;
+}
+.icon-button:hover:not(:disabled){
+  filter:brightness(1.2) saturate(1.08);
+  border-color:rgba(190,211,239,.72);
+  box-shadow:0 4px 12px rgba(0,0,0,.38),0 0 0 1px rgba(145,190,235,.12),inset 0 1px 0 rgba(255,255,255,.12);
+  transform:translateY(-2px);
+}
+.icon-button:active:not(:disabled){transform:translateY(0) scale(.96);filter:brightness(1.08)}
+.icon-button:focus-visible{outline:2px solid rgba(112,207,255,.9);outline-offset:3px;box-shadow:0 0 0 4px rgba(85,175,255,.18)}
+.icon-button:disabled{filter:saturate(.55);box-shadow:none}
+@media(prefers-reduced-motion:reduce){.icon-button{transition:none}.icon-button:hover:not(:disabled){transform:none}}
