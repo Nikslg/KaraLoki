@@ -1,12 +1,12 @@
 (() => {
-  // KaraLoki v1.9.5.5 — admin client.
+  // KaraLoki v1.9.6 — admin client.
   "use strict";
   const cfg=window.KARALOKI_CONFIG||{},$=id=>document.getElementById(id),ADMIN_TOKEN_KEY="karaloki_admin_token",ADMIN_NAME_KEY="karaloki_admin_username";
   const adminKeepKey="karaloki_admin_keep",adminStore=localStorage.getItem(adminKeepKey)==="true"?localStorage:sessionStorage;
   let adminToken=adminStore.getItem(ADMIN_TOKEN_KEY)||"",adminUsername=adminStore.getItem(ADMIN_NAME_KEY)||"",lastState=null,countdownTarget=null,countdownPaused=false,busy=false,pendingAdminSong=null,adminSongBusy=false,refreshBusy=false,refreshPromise=null,refreshAgain=false,nextRefreshAt=0,retryDelay=2000,serverOffsetMs=0,zeroAdvanceBusy=false,playbackActionBusy=false,queueDragActive=false;
   let activeDraggedElement=null;const playingLocks=new Set();
   const playbackActionQueue=[]; let playbackQueueRunning=false,playbackConfirmedState=null,lastConfirmedPlaybackState=null;
-  const logoutActionQueue=[];let logoutQueueRunning=false;const userActionLocks=new Set();const userInlineNotices=new Map();
+const userActionLocks=new Set();const userInlineNotices=new Map();
   const userActionQueue=[];let userActionQueueRunning=false,historyPlaybackBusy=false;
   const historyReplayStates=new Map();
   const rowLocks=new Set(); let pendingOps=0,optimisticOps=0;
@@ -242,18 +242,16 @@
     message("queue-message","Обновляем порядок очереди…");try{await api("move",{songId,direction});await refresh(true);message("queue-message","Порядок очереди обновлён.");}catch(e){lastState.queue=old;renderCombinedQueue(lastState);message("queue-message",e.message,true);}finally{optimisticOps=Math.max(0,optimisticOps-1);await refresh(true);}
   }
   function renderPending(users){
-    const shared=new Set();const owners=new Map();users.forEach(u=>(u.deviceIds||[]).forEach(id=>{if(!owners.has(id))owners.set(id,[]);owners.get(id).push(u.name);}));owners.forEach(names=>{if(names.length>1)names.forEach(n=>shared.add(n));});
     const list=$("pending-users-list");list.replaceChildren();
     if(!users.length){const li=document.createElement("li");li.className="empty";li.textContent="Нет ожидающих пользователей.";list.appendChild(li);return;}
     users.forEach(user=>{
-      const li=document.createElement("li");li.className="user-entry unified-user-card pending-card";li.dataset.userName=user.name;if(shared.has(user.name)){li.classList.add("shared-device");li.title="Есть совпадение Device ID с другим ожидающим пользователем.";}
+      const li=document.createElement("li");li.className="user-entry unified-user-card pending-card";li.dataset.userName=user.name;
       const name=document.createElement("strong");name.className="user-name";name.textContent=user.name;
-      const presence=document.createElement("span");presence.className=`presence-light ${user.presence||"offline"}`;presence.title=user.presence==="online"?"В сети":user.presence==="recent"?"Нет связи до часа":"Не в сети";presence.setAttribute("aria-label",presence.title);name.prepend(presence);
+      const presence=document.createElement("span");presence.className=`presence-light ${user.presence||"offline"}`;presence.title=user.presence==="online"?"В сети":user.presence==="recent"?"Недавно активен":"Не в сети";presence.setAttribute("aria-label",presence.title);name.prepend(presence);
       const row=document.createElement("div");row.className="unified-user-row";
       const info=document.createElement("div");info.className="unified-user-info";
       const meta=document.createElement("div");meta.className="user-meta-common";
-      const login=document.createElement("span");login.textContent=`Вход: ${user.lastLogin?new Date(user.lastLogin).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—"}`;
-      const device=document.createElement("span");const match=String(user.clientInfo||"").match(/device:([A-Za-z0-9-]+)/);device.textContent=`Устройство: ${match?match[1].slice(0,8):"—"}`;meta.append(login,device);
+      const activity=document.createElement("span");activity.textContent=`Последняя активность: ${user.lastActivity?new Date(user.lastActivity).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—"}`;meta.append(activity);
       const actions=document.createElement("div");actions.className="user-actions unified-user-actions pending-user-actions";
       actions.append(makeButton("✓","Одобрить пользователя",()=>approveUserOptimistic(user.name,li),"allow-square"),
         makeButton("×","Отклонить пользователя",()=>adminAction("denyUser",{name:user.name}),"deny-square"));
@@ -265,18 +263,16 @@
   }
   async function renameUser(oldName){const next=prompt("Новое имя пользователя:",oldName);if(next===null)return;const newName=next.trim().replace(/\s+/g," ");if(newName.length<2)return message("users-message","Введите имя длиной не менее двух символов.",true);message("users-message","Изменяем имя пользователя…");try{await api("renameGuest",{oldName,newName});await refresh(true);message("users-message",`Имя «${oldName}» изменено на «${newName}».`);}catch(e){message("users-message",e.message,true);}}
   function renderConfirmed(users){
-    const shared=new Set();const owners=new Map();users.forEach(u=>(u.deviceIds||[]).forEach(id=>{if(!owners.has(id))owners.set(id,[]);owners.get(id).push(u.name);}));owners.forEach(names=>{if(names.length>1)names.forEach(n=>shared.add(n));});
     const list=$("confirmed-users-list");list.replaceChildren();
     if(!users.length){const li=document.createElement("li");li.className="empty";li.textContent="Пока нет подтверждённых пользователей.";list.appendChild(li);return;}
     users.forEach(user=>{
-      const li=document.createElement("li");li.className="confirmed-entry unified-user-card";li.dataset.userName=user.name;if(shared.has(user.name)){li.classList.add("shared-device");li.title="Есть совпадение Device ID с другим подтверждённым пользователем.";}
+      const li=document.createElement("li");li.className="confirmed-entry unified-user-card";li.dataset.userName=user.name;
       const name=document.createElement("strong");name.className="user-name";name.textContent=user.name;
-      const presence=document.createElement("span");presence.className=`presence-light ${user.presence||"offline"}`;presence.title=user.presence==="online"?"В сети":user.presence==="recent"?"Нет связи до часа":"Не в сети";presence.setAttribute("aria-label",presence.title);name.prepend(presence);
+      const presence=document.createElement("span");presence.className=`presence-light ${user.presence||"offline"}`;presence.title=user.presence==="online"?"В сети":user.presence==="recent"?"Недавно активен":"Не в сети";presence.setAttribute("aria-label",presence.title);name.prepend(presence);
       const row=document.createElement("div");row.className="confirmed-info-row unified-user-row";
       const info=document.createElement("div");info.className="unified-user-info";
-      const meta=document.createElement("div");meta.className="confirmed-device-meta";
-      const login=document.createElement("span");login.className="device-login";login.textContent=`Вход: ${user.lastLogin?new Date(user.lastLogin).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—"}`;
-      const device=document.createElement("span");device.className="device-id";const match=String(user.clientInfo||"").match(/device:([A-Za-z0-9-]+)/);device.textContent=`Устройство: ${match?match[1].slice(0,8):"—"}`;meta.append(login,device);
+      const meta=document.createElement("div");meta.className="confirmed-activity-meta";
+      const activity=document.createElement("span");activity.className="last-activity";activity.textContent=`Последняя активность: ${user.lastActivity?new Date(user.lastActivity).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—"}`;meta.append(activity);
       const cooldown=document.createElement("div");cooldown.className="confirmed-cooldown";
       const labelEl=document.createElement("span");labelEl.className="cooldown-label";labelEl.textContent="Ожидание";
       const value=document.createElement("span");value.className="cooldown-value";
@@ -286,14 +282,12 @@
       const hammer=makeButton("🔨","Ограничить доступ",()=>{if(confirm(`Заблокировать заказы для «${user.name}» на 30 минут?`))adminAction("banUser",{name:user.name});},"ban-square");
       const restrict=makeButton("🚫","Вернуть на подтверждение",()=>{if(confirm(`Вернуть «${user.name}» в список ожидающих подтверждения? Пользователь потеряет доступ к заказу песен до повторного одобрения.`))adminAction("returnToPending",{name:user.name});},"deny-square");
       const rename=makeButton("✎","Изменить имя пользователя",()=>renameUser(user.name),"rename-square");
-      const door=makeButton("","Завершить активную сессию",()=>{},"session-logout-square");door.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5M14 8l5 4-5 4M19 12H9"/></svg>';door.disabled=!user.sessionActive;
       const resetPin=makeButton("🔑","Сбросить PIN пользователя",()=>{if(confirm(`Сбросить PIN для «${user.name}»? Активная сессия будет завершена, статус подтверждения сохранится.`))adminAction("resetUserPin",{name:user.name});},"rename-square");
-      actions.append(rename,allow,hammer,restrict,resetPin,door);
+      actions.append(rename,allow,hammer,restrict,resetPin);
        const feedback=document.createElement("div");feedback.className="user-inline-feedback hidden";feedback.id=`user-feedback-${encodeURIComponent(user.name)}`;
        const savedNotice=userInlineNotices.get(user.name);if(savedNotice){feedback.textContent=savedNotice.text;feedback.classList.remove("hidden");feedback.classList.add(savedNotice.error?"is-error":"is-success");}
        meta.classList.add("user-meta-common");
        info.append(name,meta);row.append(info,cooldown,actions);li.append(row,feedback);list.appendChild(li);
-       door.addEventListener("click",()=>{if(!confirm(`Завершить сессию пользователя «${user.name}» и разрешить вход на другом устройстве?`))return;enqueueLogout(user.name,li,door,feedback);},{once:true});
     });
   }
   function renderUsers(users){const pending=users.filter(u=>u.status==="Pending"),confirmed=users.filter(u=>u.status==="Confirmed");$("pending-count").textContent=String(pending.length);$("pending-list-count").textContent=String(pending.length);$("confirmed-count").textContent=String(confirmed.length);renderPending(pending);renderConfirmed(confirmed);}
@@ -338,7 +332,7 @@
     return refreshPromise;
   }
   const pendingText={skip:"Пропускаем песню... ожидайте",pause:"Приостанавливаем воспроизведение... ожидайте",resume:"Возобновляем воспроизведение... ожидайте",play:"Запускаем выбранную песню... ожидайте",clearQueue:"Очищаем очередь... ожидайте",add:"Добавляем песню в очередь... ожидайте",remove:"Удаляем песню... ожидайте",move:"Обновляем порядок очереди... ожидайте",approveUser:"Подтверждаем пользователя... ожидайте",denyUser:"Отклоняем пользователя... ожидайте",liftCooldown:"Снимаем ожидание... ожидайте",banUser:"Применяем временную блокировку... ожидайте",returnToPending:"Возвращаем пользователя на подтверждение... ожидайте",hideHistory:"Скрываем запись истории... ожидайте",deleteHistory:"Удаляем запись истории... ожидайте"};
-  const successText={clearHistory:"История отмечена как очищенная. Записи сохранены в таблице.",shuffle:"Очередь перемешана после первых трёх песен.",reorder:"Порядок очереди обновлён.",saveSettings:"Настройки сохранены.",setEventMode:"Режим мероприятия обновлён.",skip:"Песня пропущена.",pause:"Воспроизведение приостановлено.",resume:"Воспроизведение продолжено.",play:"Песня запущена.",clearQueue:"Очередь очищена. Ожидание затронутых гостей снято.",add:"Песня добавлена в очередь.",remove:"Песня удалена, ожидание заказчика снято.",move:"Порядок очереди обновлён.",approveUser:"Пользователь подтверждён.",denyUser:"Заявка отклонена.",liftCooldown:"Ожидание снято.",banUser:"Заказы заблокированы на 30 минут.",forceLogoutSession:"Сессия завершена. Доступ к имени освобождён.",returnToPending:"Пользователь возвращён в список ожидающих подтверждения.",hideHistory:"Запись скрыта.",deleteHistory:"Запись удалена из истории."};
+  const successText={clearHistory:"История отмечена как очищенная. Записи сохранены в таблице.",shuffle:"Очередь перемешана после первых трёх песен.",reorder:"Порядок очереди обновлён.",saveSettings:"Настройки сохранены.",setEventMode:"Режим мероприятия обновлён.",skip:"Песня пропущена.",pause:"Воспроизведение приостановлено.",resume:"Воспроизведение продолжено.",play:"Песня запущена.",clearQueue:"Очередь очищена. Ожидание затронутых гостей снято.",add:"Песня добавлена в очередь.",remove:"Песня удалена, ожидание заказчика снято.",move:"Порядок очереди обновлён.",approveUser:"Пользователь подтверждён.",denyUser:"Заявка отклонена.",liftCooldown:"Ожидание снято.",banUser:"Заказы заблокированы на 30 минут.",returnToPending:"Пользователь возвращён в список ожидающих подтверждения.",hideHistory:"Запись скрыта.",deleteHistory:"Запись удалена из истории."};
   function getUserRow(name){
     return [...$("confirmed-users-list").children,...$("pending-users-list").children]
       .find(el=>el.dataset?.userName===name)||null;
@@ -361,29 +355,6 @@
     feedback.classList.remove("hidden","is-error","is-success");
     feedback.classList.add(isError?"is-error":"is-success");
     const key=feedback.id.replace("user-feedback-","");let name="";try{name=decodeURIComponent(key);}catch(_){}if(name)userInlineNotices.set(name,{text,error:isError});
-  }
-  function enqueueLogout(name,row,button,feedback){
-    if(userActionLocks.has(name))return;
-    userActionLocks.add(name);button.disabled=true;row.classList.add("is-pending-action");
-    inlineUserMessage(feedback,"Завершаем сессию…");
-    logoutActionQueue.push({name,row,button,feedback});drainLogoutQueue();
-  }
-  async function drainLogoutQueue(){
-    if(logoutQueueRunning)return;logoutQueueRunning=true;
-    while(logoutActionQueue.length){
-      const item=logoutActionQueue.shift();
-      try{
-        await api("forceLogoutSession",{name:item.name});
-        inlineUserMessage(item.feedback,"Сессия завершена. Доступ к имени освобождён.");
-        setTimeout(()=>{userInlineNotices.delete(item.name);if(item.feedback.isConnected)item.feedback.classList.add("hidden");},5000);
-        if(lastState?.users){const u=lastState.users.find(x=>x.name===item.name);if(u){u.sessionActive=false;u.presence="offline";}}
-      }catch(e){inlineUserMessage(item.feedback,e.message||"Не удалось завершить сессию.",true);}
-      finally{
-        userActionLocks.delete(item.name);item.row.classList.remove("is-pending-action");
-        if(item.button.isConnected)item.button.disabled=false;
-      }
-    }
-    logoutQueueRunning=false;
   }
   async function drainUserActionQueue(){
     if(userActionQueueRunning)return;
@@ -411,7 +382,7 @@
   }
   function actionMessageId(action){if(["pause","resume","skip"].includes(action))return "control-message";if(["approveUser","denyUser","liftCooldown","banUser","returnToPending",].includes(action))return "users-message";return "queue-message";}
   async function adminAction(action,params={}){
-    const userScoped=["approveUser","denyUser","liftCooldown","banUser","returnToPending","forceLogoutSession"].includes(action)&&params.name;
+    const userScoped=["approveUser","denyUser","liftCooldown","banUser","returnToPending"].includes(action)&&params.name;
     if(userScoped){
       const name=String(params.name),key=normalizeName(name);
       if(userActionLocks.has(key))return Promise.resolve();

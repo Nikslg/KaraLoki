@@ -1,4 +1,4 @@
-# KaraLoki v1.9.5.5
+# KaraLoki v1.9.6
 
 
 KaraLoki karaoke queue. The Public Queue and Admin interface remain hosted on GitHub Pages. Google Apps Script remains the backend and Google Sheets remains the database.
@@ -49,12 +49,12 @@ KaraLoki karaoke queue. The Public Queue and Admin interface remain hosted on Gi
 - PIN login uses a one-time challenge-response. The PIN itself is not sent in the JSONP URL. On first successful login, the backend replaces the plaintext four-digit PIN with a salted SHA-256 verifier.
 - Server-side Admin sessions are required for privileged operations; sessions expire after 12 hours of inactivity.
 - Failed Admin login attempts are rate-limited: five failures trigger a 15-minute lockout.
-- Additive `Admin`, `AdminSessions`, and `Devices` sheets; existing queue/history rows are not cleared by the new initializer.
+- Additive `Admin` and `AdminSessions` sheets; device tracking has been retired in v1.9.6.
 
 ## Deployment (backup first)
 1. Make a copy of your existing Google spreadsheet and Apps Script project.
 2. In Apps Script, replace the existing `Code.gs` with `google-apps-script/Code.gs` from this archive and save.
-3. Run `initializeAdminSheet()` once from the Apps Script editor and authorize it. It creates the `Admin`, `AdminSessions`, and `Devices` tabs only if they are missing. It does not run the legacy migration routine.
+3. Run `initializeAdminSheet()` once from the Apps Script editor and authorize it. It creates the `Admin` and `AdminSessions` tabs only if they are missing. It does not run the legacy migration routine.
 4. Open the `Admin` tab. Replace `CHANGE_ME` with your chosen Admin username and `0000` with your chosen four-digit PIN. Leave `enabled` as `true`. Do this before exposing the updated deployment.
 5. Deploy a new version of the existing Apps Script web app. Keep the same deployment URL if you update the existing deployment.
 6. Check `js/config.js` and make sure `API_URL` contains your Apps Script `/exec` URL. The archive retains the original placeholder if the uploaded source did not contain your live URL.
@@ -68,7 +68,7 @@ In the private `Admin` sheet, replace the `pin` cell with exactly four digits. O
 - **Do not run `setupKaraLoki()` for this update.** The legacy setup function performs unrelated migrations.
 - Do not delete or rename existing `Queue`, `Playback`, `History`, `Users`, `Sessions`, `SessionTransfers`, or `Settings` tabs.
 - The initializer is additive. Still, take a spreadsheet backup before deployment.
-- `Devices` stores browser-generated installation IDs from the existing client; these are not physical hardware identifiers and can be reset by clearing browser storage.
+- Device tracking was retired in v1.9.6; the legacy `Devices` sheet is removed by the one-time migration.
 
 ## Validation
 JavaScript and Apps Script syntax checks were run on the packaged source. This is not a live integration test: the actual spreadsheet, Apps Script deployment permissions, and GitHub Pages configuration must be verified in your environment.
@@ -76,7 +76,7 @@ JavaScript and Apps Script syntax checks were run on the packaged source. This i
 
 ## v1.9.2 UI updates
 - Confirmed and pending user cards now share the same username and metadata alignment, font sizing, line spacing, and left indentation.
-- Admin user labels are localized: `Cooldown` is now `Ожидание`; `Device` is now `Устройство`.
+- Admin user labels are localized; device metadata is no longer displayed.
 - Cooldown and action controls are vertically centred within the confirmed-user information row.
 - Routine playback and queue actions use their local section feedback instead of also displaying the global floating loading notification. The global notification remains for Admin login/navigation loading.
 - Public song submission now hides the song and artist fields while the request is in progress, disables the submit button, and uses a client-side duplicate-submission guard. Fields return after completion; on failure, entered values are preserved for retry.
@@ -104,7 +104,7 @@ JavaScript and Apps Script syntax checks were run on the packaged source. This i
 ## v1.9.4.6 hotfix
 
 - Added the missing Admin `unlocked()` panel-switching function.
-- A previously rejected username can be reused during rename; only the stale `Denied` user record and its obsolete session/device records are cleared.
+- A previously rejected username can be reused during rename; account relationship history is retained where possible.
 - Self-rename now preserves the active guest session, synchronizes the stored/input name, and ignores stale heartbeat/state responses sent under the previous name.
 - Global notifications are positioned near the centre of the screen.
 
@@ -210,13 +210,27 @@ This release includes an Apps Script optimization in `google-apps-script/Code.gs
 **Deployment:** Upload the frontend files and replace the Apps Script `Code.gs`, then deploy a new Web App version. Preserve the live Apps Script `/exec` URL in `js/config.js`.
 
 
-## v1.9.5.5 — guest authentication transitions and Admin icon-button visibility
+## v1.9.5.5 — last stable baseline
 
 - PIN creation and PIN verification now use only the full-screen loading overlay; the duplicate global loading notification is cleared when PIN submission begins. Error notifications remain available when authentication fails.
 - The login loading overlay now has explicit ownership by the authentication flow. Ordinary queue renders and background refreshes cannot dismiss it while PIN authentication or the post-login queue initialization is still in progress.
 - The welcome overlay remains visible while the authenticated public page is initialized, preventing the previous page from flashing briefly before the welcome transition completes.
 - The pending-approval page now shows one useful explanation: “Ваша заявка отправлена. Вы сможете заказывать песни после подтверждения ведущим.” Redundant pending success notifications are suppressed.
 - Admin icon buttons have stronger background contrast, a clearer border and subtle elevation; hover, keyboard-focus and pressed states are more visible while preserving each action’s existing color semantics and compact sizing.
-- Corrected the README and Apps Script header version labels; all page titles and cache-busting tokens now identify v1.9.5.5.
+- Corrected the README and Apps Script header version labels; all page titles and cache-busting tokens now identify v1.9.6.
 
-**Deployment:** Upload the frontend files and replace the Apps Script `Code.gs`, then deploy a new Apps Script Web App version. Preserve your actual Apps Script `/exec` URL in `js/config.js`. No spreadsheet reset or migration is required.
+**Deployment:** This was the previous stable release. v1.9.6 supersedes its authentication/session and device-tracking architecture.
+
+
+## v1.9.6 — session and identity migration
+- Removed device ID generation, client metadata submission, device records, device grouping and device display. The migration removes the legacy `Devices` sheet and `clientInfo` session column; the remaining references exist only inside the migration code to safely retire old data.
+- Guest accounts now support multiple independent sessions. Each browser has its own token; logging out revokes only that browser's session. Returning an account to Pending or resetting its PIN revokes every session for that account.
+- Remembered Guest sessions remain valid until logout, PIN reset or return-to-Pending. Unchecked sessions are held in `sessionStorage` and naturally disappear when the browser session ends.
+- Admin sessions no longer expire after 12 hours of inactivity. Admin Remember Me still controls `localStorage` versus `sessionStorage` persistence.
+- Removed only the Admin **Log out user** control and its backend action. Timeout (30 minutes), cooldown controls, Return to Pending and PIN reset remain.
+- Admin Users lists now show Last activity rather than device details. Existing Queue, History, Users and Settings pages remain; no Database tab was added.
+- Existing accounts receive immutable `accountId` values. New additional-account registration is initiated from an authenticated account; the new account receives its own PIN, status and sessions. `AccountLinks` records the submitting account's immutable ID. The attribution is server-bound to the active primary-account session.
+- Existing account names, statuses and PIN salts/hashes are preserved. Legacy accounts without a PIN cannot self-claim it; Admin must reset their PIN first. Cooldowns/temporary-ban timestamps and song History are cleared as authorized. Queue data is preserved.
+- `setupKaraLoki()` applies a guarded one-time migration: adds account/session columns and `AccountLinks`, assigns account IDs, preserves existing session tokens, clears cooldown fields and History rows, removes legacy device metadata and sets the migration marker. Re-running it does not repeat the destructive cleanup.
+
+**Deployment and migration:** Upload the frontend files, replace `Code.gs`, and deploy a new Apps Script Web App version. Preserve your actual `/exec` URL in `js/config.js`. Then run `setupKaraLoki()` once from the Apps Script editor. It will preserve Users/PINs/statuses and Queue, while clearing History/cooldowns and retiring device records. Do not manually delete columns or sheets before running it.
