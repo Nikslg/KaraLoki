@@ -1,10 +1,10 @@
 (() => {
-  // KaraLoki v1.9.6 — guest client.
+  // KaraLoki v1.9.7 — guest client.
   "use strict";
   const cfg = window.KARALOKI_CONFIG || {}, $ = id => document.getElementById(id);
   const NAME_KEY = "karaloki_guest_name", SESSION_KEY="karaloki_guest_session", KEEP_KEY="karaloki_guest_keep";
   const savedStore=localStorage.getItem(KEEP_KEY)==="true"?localStorage:sessionStorage;
-  let guestName = savedStore.getItem(NAME_KEY) || "", candidateName = "", registrationSponsor = null;
+  let guestName = savedStore.getItem(NAME_KEY) || "", candidateName = "";
   let sessionToken=savedStore.getItem(SESSION_KEY)||"",heartbeatTimer=null,heartbeatInFlight=null,renameInProgress=false;
   const rememberedGuest = localStorage.getItem(KEEP_KEY)==="true";
   let lastState = null, countdownTarget = null, countdownPaused = false, initialLoadDone = false, serverOffsetMs = 0;
@@ -173,7 +173,7 @@
     candidateName=name;
     $("guest-pin-input").value="";msg("guest-pin-message","");
     try{
-      const challenge=await api("guestPinChallenge",{name,...(registrationSponsor?{sponsorName:registrationSponsor.name,sponsorSessionToken:registrationSponsor.token}:{})});
+      const challenge=await api("guestPinChallenge",{name,});
       if(candidateName!==name)return;
       if(!challenge||!challenge.nonce)throw new Error("Сервер не вернул проверку входа. Попробуйте ещё раз.");
       window.__klGuestChallenge=challenge;
@@ -195,7 +195,7 @@
   async function renewGuestChallenge(){
     const name=candidateName||guestName;
     if(!name)return;
-    const fresh=await api("guestPinChallenge",{name,...(registrationSponsor?{sponsorName:registrationSponsor.name,sponsorSessionToken:registrationSponsor.token}:{})});
+    const fresh=await api("guestPinChallenge",{name,});
     if(!fresh||!fresh.nonce)throw new Error("Не удалось обновить проверку входа. Введите имя заново.");
     window.__klGuestChallenge=fresh;
     $("guest-pin-hint").textContent=fresh.needsSetup?"Создайте четырёхзначный PIN-код для этого имени.":"Введите свой четырёхзначный PIN-код.";
@@ -213,7 +213,7 @@
       const salt=challenge.salt||Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b=>b.toString(16).padStart(2,"0")).join("");
       const verifier=await digest(salt+":"+pin),proof=await digest(verifier+":"+challenge.nonce);
       const set=await api("guestPinSet",{name,verifier,nonce:challenge.nonce,salt,proof});
-      if(set.status==="pending"){registrationSponsor=null;msg("guest-pin-message","");msg("guest-login-message","");msg("pending-message","");hideLoginLoading();guestName=set.name||name;candidateName="";persistGuestIdentity(keep,false);showOnly("guest-pending-panel");$("pending-name").textContent=guestName;return;}
+      if(set.status==="pending"){msg("guest-pin-message","");msg("guest-login-message","");msg("pending-message","");hideLoginLoading();guestName=set.name||name;candidateName="";persistGuestIdentity(keep,false);showOnly("guest-pending-panel");$("pending-name").textContent=guestName;return;}
       const next=await api("guestPinChallenge",{name}),v=await digest(next.salt+":"+pin),p=await digest(v+":"+next.nonce);
       const auth=await api("guestPinLogin",{name,nonce:next.nonce,proof:p,persistent:keep});await finishGuestLogin(auth,keep);return;
     }
@@ -262,14 +262,6 @@
     }catch(err){msg("pending-message",err.message,true);}
     finally{renameInProgress=false;if(sessionToken)startHeartbeat();buttonIds.forEach(id=>{const b=$(id);if(b)b.disabled=false;});}
   }
-  $("confirmed-add-account")?.addEventListener("click",async()=>{
-    if(!guestName||!sessionToken)return msg("request-message","Сначала войдите в основной аккаунт.",true);
-    const name=prompt("Имя дополнительного аккаунта:");if(name===null)return;
-    const cleanName=name.trim().replace(/\s+/g," ");if(cleanName.length<2)return msg("request-message","Введите имя длиной не менее двух символов.",true);
-    registrationSponsor={name:guestName,token:sessionToken};
-    try{await login(cleanName);msg("guest-pin-message","Создайте PIN для дополнительного аккаунта.");}
-    catch(e){registrationSponsor=null;msg("request-message",e.message||"Не удалось зарегистрировать дополнительный аккаунт.",true);}
-  });
   ["pending-rename","confirmed-rename"].forEach(id=>$(id)?.addEventListener("click",changeGuestName));
   function logout(){stopHeartbeat();
     if(guestName&&sessionToken)api("releaseSession",{name:guestName,sessionToken}).catch(()=>{});
@@ -301,7 +293,7 @@
     }
     finally{busy=false;$("guest-pin-button").disabled=false;}
   });
-  $("guest-pin-logout").addEventListener("click",()=>{candidateName="";registrationSponsor=null;window.__klGuestChallenge=null;$("guest-pin-input").value="";msg("guest-pin-message","");msg("guest-login-message","");hideLoginLoading();showOnly("guest-login-panel");$("guest-name-input").value="";});
+  $("guest-pin-logout").addEventListener("click",()=>{candidateName="";window.__klGuestChallenge=null;$("guest-pin-input").value="";msg("guest-pin-message","");msg("guest-login-message","");hideLoginLoading();showOnly("guest-login-panel");$("guest-name-input").value="";});
   async function heartbeat(){
     if(document.visibilityState!=="visible"||!guestName||!sessionToken||renameInProgress)return;
     const heartbeatName=guestName,heartbeatToken=sessionToken;

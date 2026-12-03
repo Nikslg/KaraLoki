@@ -1,5 +1,5 @@
 (() => {
-  // KaraLoki v1.9.6 — admin client.
+  // KaraLoki v1.9.7 — admin client.
   "use strict";
   const cfg=window.KARALOKI_CONFIG||{},$=id=>document.getElementById(id),ADMIN_TOKEN_KEY="karaloki_admin_token",ADMIN_NAME_KEY="karaloki_admin_username";
   const adminKeepKey="karaloki_admin_keep",adminStore=localStorage.getItem(adminKeepKey)==="true"?localStorage:sessionStorage;
@@ -8,6 +8,7 @@
   const playbackActionQueue=[]; let playbackQueueRunning=false,playbackConfirmedState=null,lastConfirmedPlaybackState=null;
 const userActionLocks=new Set();const userInlineNotices=new Map();
   const userActionQueue=[];let userActionQueueRunning=false,historyPlaybackBusy=false;
+  const userTimerTargets=new Map();let userActionSequence=0;
   const historyReplayStates=new Map();
   const rowLocks=new Set(); let pendingOps=0,optimisticOps=0;
   const globalNotices=new Map();let noticeSequence=0;
@@ -275,10 +276,13 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
       const activity=document.createElement("span");activity.className="last-activity";activity.textContent=`Последняя активность: ${user.lastActivity?new Date(user.lastActivity).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—"}`;meta.append(activity);
       const cooldown=document.createElement("div");cooldown.className="confirmed-cooldown";
       const labelEl=document.createElement("span");labelEl.className="cooldown-label";labelEl.textContent="Ожидание";
-      const value=document.createElement("span");value.className="cooldown-value";
-      value.textContent=user.banRemaining>0?`Бан ${time(user.banRemaining)}`:(user.cooldownRemaining>0?time(user.cooldownRemaining):"Нет");cooldown.append(labelEl,value);
+      const value=document.createElement("span");value.className="cooldown-value";value.dataset.userTimer=encodeURIComponent(user.name);
+      const timerNow=Date.now()+serverOffsetMs;
+      const banSeconds=Math.max(0,Number(user.banRemaining)||0),cooldownSeconds=Math.max(0,Number(user.cooldownRemaining)||0);
+      userTimerTargets.set(normalizeName(user.name),{name:user.name,banUntil:banSeconds?timerNow+banSeconds*1000:0,cooldownUntil:cooldownSeconds?timerNow+cooldownSeconds*1000:0});
+      value.textContent=banSeconds>0?`Бан ${time(banSeconds)}`:(cooldownSeconds>0?time(cooldownSeconds):"Нет");cooldown.append(labelEl,value);
       const actions=document.createElement("div");actions.className="user-actions confirmed-user-actions";
-      const allow=makeButton("⏱","Снять ожидание / блокировку",()=>adminAction("liftCooldown",{name:user.name}),"allow-square");allow.disabled=!(user.cooldownRemaining>0||user.banRemaining>0);
+      const allow=makeButton("⏱","Снять ожидание / блокировку",()=>adminAction("liftCooldown",{name:user.name}),"allow-square");allow.dataset.userLift=encodeURIComponent(user.name);allow.disabled=!(cooldownSeconds>0||banSeconds>0);
       const hammer=makeButton("🔨","Ограничить доступ",()=>{if(confirm(`Заблокировать заказы для «${user.name}» на 30 минут?`))adminAction("banUser",{name:user.name});},"ban-square");
       const restrict=makeButton("🚫","Вернуть на подтверждение",()=>{if(confirm(`Вернуть «${user.name}» в список ожидающих подтверждения? Пользователь потеряет доступ к заказу песен до повторного одобрения.`))adminAction("returnToPending",{name:user.name});},"deny-square");
       const rename=makeButton("✎","Изменить имя пользователя",()=>renameUser(user.name),"rename-square");
@@ -289,6 +293,22 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
        meta.classList.add("user-meta-common");
        info.append(name,meta);row.append(info,cooldown,actions);li.append(row,feedback);list.appendChild(li);
     });
+  }
+  function updateUserCardTimers(){
+    const now=Date.now()+serverOffsetMs;
+    document.querySelectorAll("[data-user-timer]").forEach(el=>{
+      let name="";try{name=decodeURIComponent(el.dataset.userTimer||"");}catch(_){}
+      const target=userTimerTargets.get(normalizeName(name));if(!target)return;
+      const ban=Math.max(0,Math.ceil((target.banUntil-now)/1000)),cooldown=Math.max(0,Math.ceil((target.cooldownUntil-now)/1000));
+      el.textContent=ban>0?`Бан ${time(ban)}`:(cooldown>0?time(cooldown):"Нет");
+      document.querySelectorAll("[data-user-lift]").forEach(button=>{if(button.dataset.userLift===encodeURIComponent(name))button.disabled=!(ban>0||cooldown>0);});
+    });
+  }
+  function setUserTimer(name,{banSeconds,cooldownSeconds}={}){
+    const key=normalizeName(name),now=Date.now()+serverOffsetMs,old=userTimerTargets.get(key)||{name};
+    if(banSeconds!==undefined)old.banUntil=banSeconds>0?now+banSeconds*1000:0;
+    if(cooldownSeconds!==undefined)old.cooldownUntil=cooldownSeconds>0?now+cooldownSeconds*1000:0;
+    userTimerTargets.set(key,old);updateUserCardTimers();
   }
   function renderUsers(users){const pending=users.filter(u=>u.status==="Pending"),confirmed=users.filter(u=>u.status==="Confirmed");$("pending-count").textContent=String(pending.length);$("pending-list-count").textContent=String(pending.length);$("confirmed-count").textContent=String(confirmed.length);renderPending(pending);renderConfirmed(confirmed);}
   function renderPlayback(state){
@@ -356,43 +376,59 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
     feedback.classList.add(isError?"is-error":"is-success");
     const key=feedback.id.replace("user-feedback-","");let name="";try{name=decodeURIComponent(key);}catch(_){}if(name)userInlineNotices.set(name,{text,error:isError});
   }
+  function updateUserQueueStatus(){
+    const queued=userActionQueue.length+(userActionQueueRunning?1:0);
+    if(queued>0)message("users-message",`Выполняем действия пользователей: ${queued} ${queued===1?"в очереди/выполняется":"в очереди/выполняются"}.`);
+    else if($("users-message").dataset.queueOwned==="true"){$("users-message").dataset.queueOwned="false";message("users-message","");}
+  }
   async function drainUserActionQueue(){
     if(userActionQueueRunning)return;
     userActionQueueRunning=true;
     try{
       while(userActionQueue.length){
-        const item=userActionQueue.shift();
+        const item=userActionQueue.shift();item.status="executing";
+        if(item.row?.isConnected){item.row.classList.add("is-pending-action");inlineUserMessage(item.feedback,`Выполняется: ${pendingText[item.action]||"обработка"}`);}
+        updateUserQueueStatus();
         try{
           await api(item.action,{...item.params});
           inlineUserMessage(item.feedback,successText[item.action]||"Изменения сохранены.");
+          if(item.action==="banUser")setUserTimer(item.name,{banSeconds:1800});
+          if(item.action==="liftCooldown")setUserTimer(item.name,{banSeconds:0,cooldownSeconds:0});
           if(item.action==="denyUser"&&item.row?.isConnected)item.row.remove();
-          // State reconciliation is deliberately detached from the user-action FIFO.
-          // A slow state read must not hold the next approve/reject action hostage.
+          // Reconciliation is independent of the FIFO so a slow state read never blocks later actions.
           refresh(true);
           setTimeout(()=>{userInlineNotices.delete(item.name);const current=document.getElementById(`user-feedback-${encodeURIComponent(item.name)}`);if(current)current.classList.add("hidden");},5000);
         }catch(e){
           inlineUserMessage(item.feedback,e.message||"Не удалось выполнить действие.",true);
+          // Do not retry automatically: a timed-out JSONP request may still have committed server-side.
+          refresh(true);
         }finally{
           userActionLocks.delete(item.key);
           if(item.row?.isConnected)item.row.classList.remove("is-pending-action");
-          item.resolve();
+          item.resolve();updateUserQueueStatus();
         }
       }
-    }finally{userActionQueueRunning=false;}
+    }finally{userActionQueueRunning=false;updateUserQueueStatus();}
   }
   function actionMessageId(action){if(["pause","resume","skip"].includes(action))return "control-message";if(["approveUser","denyUser","liftCooldown","banUser","returnToPending",].includes(action))return "users-message";return "queue-message";}
   async function adminAction(action,params={}){
     const userScoped=["approveUser","denyUser","liftCooldown","banUser","returnToPending"].includes(action)&&params.name;
     if(userScoped){
       const name=String(params.name),key=normalizeName(name);
-      if(userActionLocks.has(key))return Promise.resolve();
+      if(userActionLocks.has(key)){
+        const row=getUserRow(name),feedback=getUserFeedback(name,row);
+        inlineUserMessage(feedback,"Для этого пользователя уже ожидает выполнения другое действие. Дождитесь его результата.",true);
+        return Promise.resolve(false);
+      }
       userActionLocks.add(key);
-      const row=getUserRow(name),feedback=getUserFeedback(name,row);
+      const row=getUserRow(name),feedback=getUserFeedback(name,row),sequence=++userActionSequence;
       if(row)row.classList.add("is-pending-action");
-      inlineUserMessage(feedback,pendingText[action]||"Выполняем действие…");
+      const queuedBefore=userActionQueue.length+(userActionQueueRunning?1:0);
+      inlineUserMessage(feedback,queuedBefore?`В очереди (#${queuedBefore+1}): ${pendingText[action]||"ожидает выполнения"}`:`В очереди: ${pendingText[action]||"ожидает выполнения"}`);
+      $("users-message").dataset.queueOwned="true";
       return new Promise(resolve=>{
-        userActionQueue.push({action,params,name,key,row,feedback,resolve});
-        drainUserActionQueue();
+        userActionQueue.push({id:sequence,action,params,name,key,row,feedback,resolve,status:"queued"});
+        updateUserQueueStatus();drainUserActionQueue();
       });
     }
     if(busy)return;busy=true;const target=actionMessageId(action);message(target,pendingText[action]||"Выполняем действие...");
@@ -523,8 +559,9 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
     else{$("playback-state").textContent="Ожидание обновления…";}
     try{await api("advanceIfExpired");}catch(e){message("control-message",e.message,true);}finally{optimisticOps=Math.max(0,optimisticOps-1);zeroAdvanceBusy=false;await refresh(true);}
   }
-  setInterval(()=>{if(countdownTarget!==null&&!countdownPaused){const remaining=Math.ceil((countdownTarget-(Date.now()+serverOffsetMs))/1000);$("countdown").textContent=time(remaining);if(remaining<=0)requestAdvance();}},1000);
+  setInterval(()=>{if(countdownTarget!==null&&!countdownPaused){const remaining=Math.ceil((countdownTarget-(Date.now()+serverOffsetMs))/1000);$("countdown").textContent=time(remaining);if(remaining<=0)requestAdvance();}updateUserCardTimers();},1000);
   document.querySelectorAll('a[href="index.html"]') .forEach(a=>a.addEventListener("click",e=>{e.preventDefault();const href=a.href,overlay=$("startup-loading");if(overlay){overlay.classList.remove("is-hidden");const t=overlay.querySelector(".loading-text");if(t)t.textContent="Возвращаемся к публичной очереди…";}setTimeout(()=>{window.location.href=href;},120);}));
+  window.addEventListener("beforeunload",event=>{if(userActionQueueRunning||userActionQueue.length){event.preventDefault();event.returnValue="";}});
   refresh();
   window.KaraLokiStateSync?.start(refresh,Math.max(5000,Number(cfg.REFRESH_MS)||5000));
 })();

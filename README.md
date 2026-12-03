@@ -1,8 +1,17 @@
-# KaraLoki v1.9.6
+# KaraLoki v1.9.7
 
 
 KaraLoki karaoke queue. The Public Queue and Admin interface remain hosted on GitHub Pages. Google Apps Script remains the backend and Google Sheets remains the database.
 
+
+## v1.9.7 — live Admin user timers and action queue
+
+- Admin confirmed-user cooldown and temporary-ban timers now use client-side expiration targets, updating every second like the playback countdown. Server refreshes resynchronize deadlines; successful Timeout and Lift actions update the card immediately.
+- Admin user actions expose distinct queued and executing feedback, show queue workload in the existing Users message area, and report duplicate same-user actions instead of silently ignoring them.
+- The user-action FIFO continues to execute one request at a time. State reconciliation runs separately so a slow refresh cannot block the queue. Failed/uncertain requests are not automatically retried to avoid duplicate server-side effects.
+- The Admin page warns before navigation/reload while user actions remain queued or executing; queued actions are intentionally not replayed after reload because the backend does not yet provide idempotency keys.
+- Removed the unapproved `Добавить аккаунт` button and its sponsored/additional-account registration workflow. Normal independent account registration and Admin approval remain unchanged. Existing account ID and historical attribution columns/sheets are left intact; no new attribution records are created.
+- Existing Admin layout, tabs, Timeout, cooldown controls, PIN reset, Return to Pending, and other functionality are retained.
 
 ## v1.9.5.4.1 — guest login flow correction
 
@@ -38,16 +47,16 @@ KaraLoki karaoke queue. The Public Queue and Admin interface remain hosted on Gi
 - Optimized Admin state assembly by indexing sessions and active devices once instead of repeatedly scanning those collections for every user.
 - Existing Admin controls, user action ordering, guest heartbeat, and backend data model are retained.
 
-## What's included
-- Original v1.8.7.2 project structure and Admin controls retained on GitHub Pages.
-- Session-transfer / guest-side "allow login" workflow removed. A username already in use remains occupied until its session expires after one hour of inactivity or an Admin force-logs it out.
-- Admin online presence retained: green for heartbeat within 90 seconds, yellow for inactive but still within the one-hour session window, red for expired or revoked sessions.
+## Current behavior (v1.9.7)
+- Original project structure and existing Admin tabs/controls are retained. The only removed Admin user control is the obsolete Log out user action.
+- Guest accounts can have multiple independent sessions. There is no account-occupied login restriction; account-level moderation (Timeout, Return to Pending, PIN reset) remains available.
+- Admin online presence is based on recent heartbeat and is independent of remembered-session validity.
 - Guest heartbeat runs every 30 seconds only while the page is visible. It stops when the page becomes hidden and sends an immediate heartbeat when the page becomes visible again.
 - Existing `SessionTransfers` sheet, if present, is left untouched for historical records; the application no longer reads or writes it.
 - Exact guest greeting: `Добро пожаловать, $user$!`.
 - Admin username and four-digit PIN are read from the private `Admin` sheet. No fixed Admin username is embedded in the frontend or backend source.
 - PIN login uses a one-time challenge-response. The PIN itself is not sent in the JSONP URL. On first successful login, the backend replaces the plaintext four-digit PIN with a salted SHA-256 verifier.
-- Server-side Admin sessions are required for privileged operations; sessions expire after 12 hours of inactivity.
+- Server-side Admin sessions are required for privileged operations; Remember Me sessions persist until explicit logout or revocation.
 - Failed Admin login attempts are rate-limited: five failures trigger a 15-minute lockout.
 - Additive `Admin` and `AdminSessions` sheets; device tracking has been retired in v1.9.6.
 
@@ -68,7 +77,7 @@ In the private `Admin` sheet, replace the `pin` cell with exactly four digits. O
 - **Do not run `setupKaraLoki()` for this update.** The legacy setup function performs unrelated migrations.
 - Do not delete or rename existing `Queue`, `Playback`, `History`, `Users`, `Sessions`, `SessionTransfers`, or `Settings` tabs.
 - The initializer is additive. Still, take a spreadsheet backup before deployment.
-- Device tracking was retired in v1.9.6; the legacy `Devices` sheet is removed by the one-time migration.
+- Device tracking was retired in v1.9.6; the legacy `Devices` sheet is removed by the one-time migration. The `Добавить аккаунт` control and its sponsored-registration workflow are removed in v1.9.7.
 
 ## Validation
 JavaScript and Apps Script syntax checks were run on the packaged source. This is not a live integration test: the actual spreadsheet, Apps Script deployment permissions, and GitHub Pages configuration must be verified in your environment.

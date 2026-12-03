@@ -1,5 +1,5 @@
 /**
- * KaraLoki v1.9.6 — Google Apps Script backend.
+ * KaraLoki v1.9.7 — Google Apps Script backend.
  * Guest identity is the approved display name (case-insensitive matching).
  * Device tracking is retired. Account attribution is recorded by immutable account IDs. Google Sheets remains the database.
  * Admin identity and PIN are stored in the private Admin sheet. Admin sessions are server-validated.
@@ -27,7 +27,6 @@ function setupKaraLoki() {
   ensureHistoryEntryIds_();
   ensureSheet_(ss, "Users", USER_HEADERS);
   ensureSheet_(ss, "Sessions", SESSION_HEADERS);
-  ensureSheet_(ss, "AccountLinks", ["childAccountId","submittedByAccountId","submittedAt","decision","decisionAt"]);
   const migrationResult = migrateKaraLoki196_();
   ensureSheet_(ss, "Settings", ["key","value"]);
   if (getRows_(ss.getSheetByName("Settings")).length===0) ss.getSheetByName("Settings").getRange(1,1,4,2).setValues([["key","value"],["autoplay","true"],["songSeconds","300"],["cooldownSeconds","900"]]);
@@ -164,8 +163,8 @@ function guestPinChallenge_(p){
   return withLock_(()=>{
     const cache=CacheService.getScriptCache(),lockKey="kl_guest_lock_"+sha256Hex_(key);
     if(cache.get(lockKey))throw new Error("Слишком много попыток входа. Повторите через 15 минут.");
-    let sponsorAccountId="";if(p.sponsorName&&p.sponsorSessionToken){requireSession_(p.sponsorName,p.sponsorSessionToken);const sponsor=findUser_(nameKey_(p.sponsorName));if(sponsor&&String(sponsor.status)==="Confirmed")sponsorAccountId=String(sponsor.accountId||"");}const user=findUser_(key),isDenied=!!(user&&String(user.status)==="Denied");if(p.sponsorName&&user&&!isDenied)throw new Error("Это имя уже зарегистрировано. Выберите другое имя для дополнительного аккаунта.");if(user&&!isDenied&&!user.pinSalt&&!truthy_(user.pinResetRequired))throw new Error("Для этого аккаунта PIN ещё не установлен. Попросите ведущего выполнить сброс PIN.");const salt=user&&!isDenied&&user.pinSalt?String(user.pinSalt):"",nonce=Utilities.getUuid()+Utilities.getUuid();
-    CacheService.getScriptCache().put("kl_guest_pin_chal_"+sha256Hex_(nonce),JSON.stringify({nonce,salt,nameKey:key,sponsorAccountId}),90);
+    const user=findUser_(key),isDenied=!!(user&&String(user.status)==="Denied");if(user&&!isDenied&&!user.pinSalt&&!truthy_(user.pinResetRequired))throw new Error("Для этого аккаунта PIN ещё не установлен. Попросите ведущего выполнить сброс PIN.");const salt=user&&!isDenied&&user.pinSalt?String(user.pinSalt):"",nonce=Utilities.getUuid()+Utilities.getUuid();
+    CacheService.getScriptCache().put("kl_guest_pin_chal_"+sha256Hex_(nonce),JSON.stringify({nonce,salt,nameKey:key}),90);
     return {ok:true,nonce,salt,needsSetup:!salt};
   });
 }
@@ -179,9 +178,9 @@ function guestPinSet_(p){
     if(sha256Hex_(verifier+":"+nonce)!==proof)throw new Error("Не удалось подтвердить PIN.");
     cache.remove(ck);
     let user=findUser_(key);
-    if(!user){const accountId=Utilities.getUuid();appendUserRecord_({name,nameKey:key,status:"Pending",cooldownUntil:0,bannedUntil:0,createdAt:new Date(),updatedAt:new Date(),pinSalt:salt,pinHash:verifier,accountId,submittedByAccountId:String(c.sponsorAccountId||""),pinResetRequired:"false"});if(c.sponsorAccountId)getSS_().getSheetByName("AccountLinks").appendRow([accountId,String(c.sponsorAccountId),Date.now(),"Pending",""]);return {ok:true,status:"pending",name,isNew:true};}
+    if(!user){const accountId=Utilities.getUuid();appendUserRecord_({name,nameKey:key,status:"Pending",cooldownUntil:0,bannedUntil:0,createdAt:new Date(),updatedAt:new Date(),pinSalt:salt,pinHash:verifier,accountId,submittedByAccountId:"",pinResetRequired:"false"});return {ok:true,status:"pending",name,isNew:true};}
     updateUser_(key,{pinSalt:salt,pinHash:verifier,pinResetRequired:"false",updatedAt:new Date()});
-    if(String(user.status)==="Denied"){const newAccountId=Utilities.getUuid();updateUser_(key,{status:"Pending",accountId:newAccountId,submittedByAccountId:String(c.sponsorAccountId||""),updatedAt:new Date()});if(c.sponsorAccountId)getSS_().getSheetByName("AccountLinks").appendRow([newAccountId,String(c.sponsorAccountId),Date.now(),"Pending",""]);}
+    if(String(user.status)==="Denied"){const newAccountId=Utilities.getUuid();updateUser_(key,{status:"Pending",accountId:newAccountId,submittedByAccountId:"",updatedAt:new Date()});}
     user=findUser_(key);
     return String(user.status)==="Pending"?{ok:true,status:"pending",name:user.name,isNew:false}:{ok:true,status:"pinSet",name:user.name};
   });
@@ -231,7 +230,6 @@ function migrateKaraLoki196_(){
  for(let i=1;i<sv.length;i++){const row=sv[i];if(sh.indexOf("sessionId")>=0&&!row[sh.indexOf("sessionId")])sess.getRange(i+1,sh.indexOf("sessionId")+1).setValue(Utilities.getUuid());if(sh.indexOf("createdAt")>=0&&!row[sh.indexOf("createdAt")])sess.getRange(i+1,sh.indexOf("createdAt")+1).setValue(row[sh.indexOf("lastLogin")]||row[sh.indexOf("lastHeartbeat")]||Date.now());}
  // Preserve valid existing sessions while retiring device metadata and old heartbeat expiry.
  const client=sh.indexOf("clientInfo");if(client>=0)sess.deleteColumn(client+1);
- const links=ss.getSheetByName("AccountLinks");if(links&&links.getLastRow()===0)links.appendRow(["childAccountId","submittedByAccountId","submittedAt","decision","decisionAt"]);
  // Cooldowns and history are explicitly disposable in this migration; account identity and PIN data are not.
  const cooldown=uh.indexOf("cooldownUntil"),ban=uh.indexOf("bannedUntil");for(let i=1;i<uv.length;i++){if(cooldown>=0)users.getRange(i+1,cooldown+1).setValue(0);if(ban>=0)users.getRange(i+1,ban+1).setValue(0);}
  const hist=ss.getSheetByName("History");if(hist&&hist.getLastRow()>1)hist.deleteRows(2,hist.getLastRow()-1);
@@ -300,7 +298,7 @@ function stateWhileLocked_(admin, guestName, sessionToken) {
       const key=nameKey_(user.name),active=sessions.filter(x=>x.nameKey===key&&x.token&&!x.revokedAt);
       const last=active.reduce((a,b)=>Number(b.lastHeartbeat||0)>Number(a?.lastHeartbeat||0)?b:a,null);
       const age=last?now-Number(last.lastHeartbeat||0):Infinity;
-      return {name:user.name,status:user.status,cooldownRemaining:Math.max(0,Math.ceil((Number(user.cooldownUntil||0)-now)/1000)),banRemaining:Math.max(0,Math.ceil((Number(user.bannedUntil||0)-now)/1000)),presence:!last||age>90000?"offline":"online",sessionActive:active.length>0,lastActivity:last?Number(last.lastHeartbeat||0):0,lastLogin:last?Number(last.createdAt||last.lastHeartbeat||0):0,submittedByAccountId:String(user.submittedByAccountId||"")};
+      return {name:user.name,status:user.status,cooldownRemaining:Math.max(0,Math.ceil((Number(user.cooldownUntil||0)-now)/1000)),banRemaining:Math.max(0,Math.ceil((Number(user.bannedUntil||0)-now)/1000)),presence:!last||age>90000?"offline":"online",sessionActive:active.length>0,lastActivity:last?Number(last.lastHeartbeat||0):0,lastLogin:last?Number(last.createdAt||last.lastHeartbeat||0):0};
     });
   } else {
     const key = nameKey_(guestName), user = key ? findUser_(key) : null;
@@ -312,18 +310,17 @@ function stateWhileLocked_(admin, guestName, sessionToken) {
 function publicSong_(r) { return {id:r.id,song:r.song,artist:r.artist,requester:r.requester,requestedAt:r.createdAt,performerCount:["Соло","Дуо","Любое"].includes(String(r.performerCount||""))?String(r.performerCount):"Любое"}; }
 function formatSeconds_(s) { s=Math.max(0,Number(s)||0); return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0"); }
 
-function updateAccountLinkDecision_(user,status){if(!user||!user.accountId)return;const sh=getSS_().getSheetByName("AccountLinks");if(!sh)return;const rows=getRows_(sh),h=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(String),d=h.indexOf("decision"),at=h.indexOf("decisionAt");rows.forEach((r,i)=>{if(String(r.childAccountId)===String(user.accountId)){if(d>=0)sh.getRange(i+2,d+1).setValue(status);if(at>=0)sh.getRange(i+2,at+1).setValue(Date.now());}});}
 function approveUser_(name) {
   const key=nameKey_(name), user=findUser_(key); if(!user||String(user.status)!=="Pending") throw new Error("Заявка пользователя уже недоступна.");
-  updateUser_(key,{status:"Confirmed",updatedAt:new Date()});updateAccountLinkDecision_(user,"Confirmed");
+  updateUser_(key,{status:"Confirmed",updatedAt:new Date()});
 }
 function denyUser_(name) {
   const key=nameKey_(name), user=findUser_(key); if(!user||String(user.status)!=="Pending") throw new Error("Заявка пользователя уже недоступна.");
-  updateUser_(key,{status:"Denied",updatedAt:new Date()});updateAccountLinkDecision_(user,"Denied");
+  updateUser_(key,{status:"Denied",updatedAt:new Date()});
 }
 function liftCooldown_(name) { const key=nameKey_(name), user=findUser_(key); if(!user) throw new Error("Пользователь не найден."); updateUser_(key,{cooldownUntil:0,bannedUntil:0,updatedAt:new Date()}); }
 function banUser_(name) { const key=nameKey_(name), user=findUser_(key); if(!user||String(user.status)!=="Confirmed") throw new Error("Подтверждённый пользователь не найден."); updateUser_(key,{bannedUntil:Date.now()+TEMP_BAN_SECONDS*1000,updatedAt:new Date()}); }
-function returnUserToPending_(name) { const key=nameKey_(name), user=findUser_(key); if(!user||String(user.status)!=="Confirmed") throw new Error("Подтверждённый пользователь не найден."); updateUser_(key,{status:"Pending",updatedAt:new Date()});updateAccountLinkDecision_(user,"Pending");revokeAllSessions_(key); }
+function returnUserToPending_(name) { const key=nameKey_(name), user=findUser_(key); if(!user||String(user.status)!=="Confirmed") throw new Error("Подтверждённый пользователь не найден."); updateUser_(key,{status:"Pending",updatedAt:new Date()});revokeAllSessions_(key); }
 
 
 function renameGuest_(oldName,newName){
