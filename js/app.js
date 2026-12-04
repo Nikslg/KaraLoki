@@ -50,7 +50,7 @@
   function clockToSeconds(value,min,max){const m=String(value||"").trim().match(/^(\d{1,2}):([0-5]\d)$/);if(!m)return null;const n=Number(m[1])*60+Number(m[2]);return n>=min&&n<=max?n:null;}
   function time(s){s=Math.max(0,Math.floor(Number(s)||0));return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");}
   function songLabel(item){return item.artist?`${item.song} — ${item.artist}`:item.song;}
-  function durationLabel(item){const n=Math.max(0,Number(item?.durationSeconds)||0);return n?`${String(Math.floor(n/60)).padStart(2,"0")}:${String(n%60).padStart(2,"0")}`:"";}
+  function durationLabel(item){const raw=Number(item?.durationSeconds);const n=Math.max(60,Math.min(1200,Number.isFinite(raw)&&raw>0?raw:180));return `${String(Math.floor(n/60)).padStart(2,"0")}:${String(n%60).padStart(2,"0")}`;}
   const performerSelector=$("request-performer-selector");
   function selectedPerformerCount(){return performerSelector?.querySelector('[aria-pressed="true"]')?.dataset.performerCount||"Любое";}
   function setPerformerSelectorDisabled(disabled){performerSelector?.querySelectorAll("button").forEach(button=>button.disabled=!!disabled);}

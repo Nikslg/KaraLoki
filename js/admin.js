@@ -1,5 +1,5 @@
 (() => {
-  // KaraLoki v1.9.8.6 — admin client.
+  // KaraLoki v1.9.8.7 — admin client.
   "use strict";
   const cfg=window.KARALOKI_CONFIG||{},$=id=>document.getElementById(id),ADMIN_TOKEN_KEY="karaloki_admin_token",ADMIN_NAME_KEY="karaloki_admin_username";
   const adminKeepKey="karaloki_admin_keep",adminStore=localStorage.getItem(adminKeepKey)==="true"?localStorage:sessionStorage;

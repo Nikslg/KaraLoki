@@ -22,7 +22,7 @@
     });
   }
   function songLabel(item){return item.artist?`${item.song} — ${item.artist}`:item.song;}
-  function durationLabel(item){const n=Math.max(0,Number(item?.durationSeconds)||0);return n?`${String(Math.floor(n/60)).padStart(2,"0")}:${String(n%60).padStart(2,"0")}`:"";}
+  function durationLabel(item){const raw=Number(item?.durationSeconds);const n=Math.max(60,Math.min(1200,Number.isFinite(raw)&&raw>0?raw:180));return `${String(Math.floor(n/60)).padStart(2,"0")}:${String(n%60).padStart(2,"0")}`;}
   function appendPerformerBadge(parent,item){const badge=document.createElement("span");badge.className="performer-pill";badge.textContent=["Соло","Дуо","Любое"].includes(item?.performerCount)?item.performerCount:"Любое";parent.append(badge);}
   function time(seconds){const n=Math.max(0,Math.floor(Number(seconds)||0));return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");}
   function recentPrevious(items){
