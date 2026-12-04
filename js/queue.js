@@ -57,7 +57,7 @@
     const ready=$("ready-button"),finish=$("finish-button");if(ready){const visible=!!(current&&state.phase==="ready"&&!state.eventMode);ready.classList.toggle("hidden",!visible);ready.disabled=!visible;ready.onclick=()=>api("readySong",{adminToken}).then(refresh).catch(e=>{const el=$("queue-error");el.textContent=e.message;el.classList.remove("hidden");});}if(finish){const visible=!!(current&&["performance","waitingFinish"].includes(state.phase)&&!state.eventMode);finish.classList.toggle("hidden",!visible);finish.disabled=!visible;finish.onclick=()=>api("finishSong",{adminToken}).then(refresh).catch(e=>{const el=$("queue-error");el.textContent=e.message;el.classList.remove("hidden");});}
     countdownPaused=!!state.paused;serverOffsetMs=Number(state.serverNow||Date.now())-Date.now();
     const timedPhase=["ready","performance"].includes(state.phase)&&!state.eventMode;countdownTarget=current&&!countdownPaused&&timedPhase?(state.expiresAt?Number(state.expiresAt):Date.now()+serverOffsetMs+Math.max(0,Number(state.remainingSeconds)||0)*1000):null;
-    $("countdown").textContent=current&&state.remainingSeconds!==null?time(state.remainingSeconds):"—";
+    $("countdown").textContent=current&&state.phase==="waitingFinish"?"00:00":(current&&state.remainingSeconds!==null?time(state.remainingSeconds):"—");
     $("countdown").classList.toggle("paused",countdownPaused);
     renderQueue(state);$("queue-error").classList.add("hidden");$("queue-error").textContent="";
   }

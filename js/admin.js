@@ -1,5 +1,5 @@
 (() => {
-  // KaraLoki v1.9.8 — admin client.
+  // KaraLoki v1.9.8.2 — admin client.
   "use strict";
   const cfg=window.KARALOKI_CONFIG||{},$=id=>document.getElementById(id),ADMIN_TOKEN_KEY="karaloki_admin_token",ADMIN_NAME_KEY="karaloki_admin_username";
   const adminKeepKey="karaloki_admin_keep",adminStore=localStorage.getItem(adminKeepKey)==="true"?localStorage:sessionStorage;
@@ -317,7 +317,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
     $("current-song").textContent=c?label(c):"Пока ничего не играет";$("current-requester").textContent=c?`Заказал(а): ${c.requester||"—"}`:"Нет активного заказа";
     $("playback-state").textContent=state.eventMode?"Режим мероприятия":(state.phase==="ready"?"Приготовьтесь":(state.phase==="waitingFinish"?"Ожидание завершения":(c?"Играет":"Ожидание")));countdownPaused=!!state.paused;serverOffsetMs=Number(state.serverNow||Date.now())-Date.now();
     const timedPhase=["ready","performance"].includes(state.phase)&&!state.eventMode;countdownTarget=c&&!countdownPaused&&timedPhase?(state.expiresAt?Number(state.expiresAt):Date.now()+serverOffsetMs+Math.max(0,Number(state.remainingSeconds)||0)*1000):null;
-    $("countdown").textContent=c&&state.remainingSeconds!==null?time(state.remainingSeconds):"—";$("countdown").classList.toggle("paused",countdownPaused);
+    $("countdown").textContent=c&&state.phase==="waitingFinish"?"00:00":(c&&state.remainingSeconds!==null?time(state.remainingSeconds):"—");$("countdown").classList.toggle("paused",countdownPaused);
   }
   function render(state){
     lastState=state;if(!playbackActionBusy)lastConfirmedPlaybackState=JSON.parse(JSON.stringify(state));
@@ -325,7 +325,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
     renderPlayback(state);
     
     renderCombinedQueue(state);renderSongList("history-list",state.history||[],"history");
-    const settings=state.settings||{};if($("autoplay-setting"))$("autoplay-setting").checked=settings.autoplay!==false;if(document.activeElement!==$("song-duration-setting"))$("song-duration-setting").value=secondsToClock(settings.songSeconds||300);if(document.activeElement!==$("cooldown-setting"))$("cooldown-setting").value=secondsToClock(settings.cooldownSeconds??900);
+    const settings=state.settings||{};if($("autoplay-setting"))$("autoplay-setting").checked=settings.autoplay!==false;const autoplayButton=$("admin-autoplay-toggle");if(autoplayButton){const enabled=settings.autoplay!==false;autoplayButton.textContent=enabled?"Пауза":"Возобновить";autoplayButton.setAttribute("aria-pressed",String(enabled));autoplayButton.classList.toggle("hidden",!adminToken);autoplayButton.onclick=()=>adminAction("saveSettings",{autoplay:String(!enabled),songSeconds:String(settings.songSeconds||300),cooldownSeconds:String(settings.cooldownSeconds??900)});}if(document.activeElement!==$("song-duration-setting"))$("song-duration-setting").value=secondsToClock(settings.songSeconds||300);if(document.activeElement!==$("cooldown-setting"))$("cooldown-setting").value=secondsToClock(settings.cooldownSeconds??900);
     if($("event-mode-setting"))$("event-mode-setting").checked=!!state.eventMode;if($("orders-enabled-setting"))$("orders-enabled-setting").checked=settings.ordersEnabled!==false;
     if($("admin-ready-button")){const visible=!!(state.current&&state.phase==="ready"&&!state.eventMode);$("admin-ready-button").classList.toggle("hidden",!visible);$("admin-ready-button").disabled=!visible;$("admin-ready-button").onclick=()=>optimisticPlaybackAction("readySong");}if($("admin-finish-button")){const visible=!!(state.current&&["performance","waitingFinish"].includes(state.phase)&&!state.eventMode);$("admin-finish-button").classList.toggle("hidden",!visible);$("admin-finish-button").disabled=!visible;$("admin-finish-button").onclick=()=>optimisticPlaybackAction("finishSong");}
     $("queue-count").textContent=`${(state.queue||[]).length} песен`;$("shuffle-button").disabled=Math.max(0,(state.queue||[]).length-3)<2;$("history-count").textContent=String((state.history||[]).length);renderUsers(state.users||[]);

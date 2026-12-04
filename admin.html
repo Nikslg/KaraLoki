@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090914">
   <meta name="referrer" content="no-referrer">
-  <title>KaraLoki v1.9.8.1 — Панель ведущего</title>
-  <link rel="stylesheet" href="css/style.css?v=19801">
+  <title>KaraLoki v1.9.8.2 — Панель ведущего</title>
+  <link rel="stylesheet" href="css/style.css?v=19802">
 </head>
 <body>
   <div id="global-notifications" class="global-notifications" aria-live="polite" aria-atomic="false"></div>
@@ -18,7 +18,7 @@
       <div id="current-song" class="current-title">Пока ничего не играет</div>
       <div id="current-requester" class="muted">Нет активного заказа</div>
       <div class="timer-line"><span id="playback-state" class="status-pill">Ожидание</span><span id="countdown" class="countdown">—</span></div>
-      <div class="shared-performance-actions"><button id="admin-ready-button" type="button" class="secondary hidden" disabled>Приготовиться</button><button id="admin-finish-button" type="button" class="secondary hidden" disabled>Завершить</button></div>
+      <div class="shared-performance-actions admin-playback-actions"><button id="admin-autoplay-toggle" type="button" class="secondary hidden" aria-pressed="true">Пауза</button><button id="admin-ready-button" type="button" class="secondary hidden" disabled>Приготовиться</button><button id="admin-finish-button" type="button" class="secondary hidden" disabled>Завершить</button></div>
     </div>
   </header>
 
@@ -71,7 +71,7 @@
                 <input id="admin-artist-input" maxlength="100" placeholder="Исполнитель (необязательно)">
               </label>
             </div>
-            <div class="request-meta-row"><label>Длительность<input id="admin-song-duration-input" type="text" inputmode="numeric" maxlength="5" pattern="[0-9]{1,2}:[0-5][0-9]" value="03:00"></label><div class="performer-field"><span class="performer-label">Кол-во исполнителей:</span><div class="performer-selector" id="admin-request-performer-selector" role="group" aria-label="Количество исполнителей"><button type="button" class="performer-option" data-performer-count="Соло" aria-pressed="false">Соло</button><button type="button" class="performer-option" data-performer-count="Дуо" aria-pressed="false">Дуо</button><button type="button" class="performer-option is-selected" data-performer-count="Любое" aria-pressed="true">✓ Любое</button></div></div></div>
+            <div class="request-meta-row"><div class="performer-field"><span class="performer-label">Кол-во исполнителей:</span><div class="performer-selector" id="admin-request-performer-selector" role="group" aria-label="Количество исполнителей"><button type="button" class="performer-option" data-performer-count="Соло" aria-pressed="false">Соло</button><button type="button" class="performer-option" data-performer-count="Дуо" aria-pressed="false">Дуо</button><button type="button" class="performer-option is-selected" data-performer-count="Любое" aria-pressed="true">✓ Любое</button></div></div><label>Длительность<input id="admin-song-duration-input" type="text" inputmode="numeric" maxlength="5" pattern="[0-9]{1,2}:[0-5][0-9]" value="03:00"></label></div>
             <button class="primary" id="admin-request-button" type="submit">Добавить в очередь</button>
             <p id="admin-request-message" class="message" aria-live="polite"></p>
           </form>
@@ -125,8 +125,8 @@
 
     <footer class="footer footer-nav muted"><a href="index.html">Публичная панель</a><a href="queue.html">Страница Очередей</a><span aria-current="page">Панель ведущего</span></footer>
   </main>
-  <script src="js/config.js?v=19801"></script>
-  <script src="js/state-sync.js?v=19801"></script>
-  <script src="js/admin.js?v=19801"></script>
+  <script src="js/config.js?v=19802"></script>
+  <script src="js/state-sync.js?v=19802"></script>
+  <script src="js/admin.js?v=19802"></script>
 </body>
 </html>

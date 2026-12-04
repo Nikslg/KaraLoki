@@ -736,3 +736,25 @@ body{
 /* v1.9.8.1 review fixes */
 .request-meta-row{grid-template-columns:minmax(0,1.28fr) minmax(110px,.72fr)}.request-meta-row>label input{width:100%;max-width:180px}.request-meta-row .performer-selector{max-width:none}
 @media(max-width:520px){.request-meta-row{grid-template-columns:minmax(0,1.28fr) minmax(90px,.72fr)}}
+
+
+/* v1.9.8.2 — shared request form geometry and mobile-first fit */
+.request-meta-row{grid-template-columns:minmax(0,1.28fr) minmax(110px,.72fr);align-items:end}
+.request-meta-row>label{min-width:0}
+.request-meta-row>label input{width:100%;max-width:180px}
+.request-meta-row .performer-selector{width:100%;max-width:none}
+.admin-request-section .request-meta-row{grid-template-columns:minmax(0,1.28fr) minmax(110px,.72fr)}
+@media(max-width:520px){
+  .request-panel .section-heading{align-items:flex-start;flex-wrap:wrap}
+  .request-panel .section-heading h2{flex:1 1 100%;white-space:nowrap;font-size:1.02rem}
+  .guest-heading-actions{width:100%;justify-content:flex-start;flex-wrap:wrap;gap:6px}
+  .field-row{grid-template-columns:minmax(0,1fr);gap:10px}
+  .field-row label,.field-row input{width:100%;min-width:0}
+  .request-meta-row,.admin-request-section .request-meta-row{grid-template-columns:minmax(0,1fr);gap:12px}
+  .request-meta-row>label input{max-width:none;width:100%}
+  .request-meta-row .performer-selector{grid-template-columns:repeat(3,minmax(0,1fr));width:100%;max-width:none}
+  .request-meta-row .performer-option{min-width:0;width:100%;padding-inline:3px;font-size:.76rem}
+  #request-button,#admin-request-button{width:100%;min-height:46px}
+  .admin-playback-actions{flex-wrap:wrap}
+  .admin-playback-actions button{flex:1 1 100%}
+}
