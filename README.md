@@ -1,18 +1,18 @@
-# KaraLoki v1.9.8.2
+# KaraLoki v1.9.8.3
 
 
 KaraLoki karaoke queue. The Public Queue and Admin interface remain hosted on GitHub Pages. Google Apps Script remains the backend and Google Sheets remains the database.
 
 
-## v1.9.8.2 — responsive request forms, Autoplay control, and expired timer stability
+## v1.9.8.3 — Admin Autoplay placement, compact performer selector, and centered mobile navigation
 
-- Unified the Guest and Admin request-form geometry: Song Name and Artist on the first row; Performer Count on the left and Duration on the right on desktop; Add to Queue remains full width.
-- Corrected the Admin form field order to match the agreed reference.
-- Improved narrow-screen behavior: request fields and metadata stack vertically, performer options share the available width, header identity controls wrap cleanly, and the form no longer forces horizontal overflow. Admin tabs retain their two-column mobile layout.
-- Restored the Admin playback-header Resume/Pause control as a direct toggle of the shared Autoplay setting. It does not freeze the current song or its timer. The Settings checkbox continues to control the same setting.
-- When Autoplay is disabled and a performance expires, Guest, Queue, and Admin displays now retain `00:00` in the `waitingFinish` state instead of rendering `--:--`. The server still governs expiry and queue advancement.
-- Queue page PIN-only login remains in place: the Admin PIN is verified through the existing challenge-response flow, and its session token is held in `sessionStorage` for the lifetime of the tab.
-- Updated page titles and cache-busting tokens to v1.9.8.2.
+- Restored the Admin Autoplay control to its original dedicated position inside the Admin queue workspace, immediately above the divider over the song-request form.
+- The control is icon-only and follows the established Admin icon-button styling: Pause icon while Autoplay is enabled; Play icon while Autoplay is disabled. It toggles the existing shared Autoplay setting and does not pause the song or its timer.
+- Kept the `Приготовиться` and `Завершить` controls in the shared Now Playing action position; the Autoplay control is not placed in the Now Playing header.
+- Reduced the Performer Count selector to compact fixed-width options instead of stretching across the full form column. Applied the same sizing to Guest and Admin, including mobile layouts.
+- Changed the three bottom navigation links to a centered, evenly spaced group so they no longer distribute across the full width or appear off-center on phones.
+- Preserved the v1.9.8.2 responsive form layout, Queue PIN-only login, Event Mode and order availability settings, and expired-timer handling.
+- Updated page titles and cache-busting tokens to v1.9.8.3.
 
 ## v1.9.7 — live Admin user timers and action queue
 
@@ -73,7 +73,7 @@ KaraLoki karaoke queue. The Public Queue and Admin interface remain hosted on Gi
 ## Deployment (backup first)
 1. Make a copy of your existing Google spreadsheet and Apps Script project.
 2. In Apps Script, replace the existing `Code.gs` with `google-apps-script/Code.gs` from this archive and save.
-3. No setup or migration function needs to be run for v1.9.8.2. The v1.9.6 migration marker and existing sheets are preserved.
+3. No setup or migration function needs to be run for v1.9.8.3. The v1.9.6 migration marker and existing sheets are preserved.
 4. Open the `Admin` tab. Replace `CHANGE_ME` with your chosen Admin username and `0000` with your chosen four-digit PIN. Leave `enabled` as `true`. Do this before exposing the updated deployment.
 5. Deploy a new version of the existing Apps Script web app. Keep the same deployment URL if you update the existing deployment.
 6. Check `js/config.js` and make sure `API_URL` contains your Apps Script `/exec` URL. The archive retains the original placeholder if the uploaded source did not contain your live URL.
