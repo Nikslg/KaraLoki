@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090914">
   <meta name="referrer" content="no-referrer">
-  <title>KaraLoki v1.9.8.3 — Панель ведущего</title>
-  <link rel="stylesheet" href="css/style.css?v=19803">
+  <title>KaraLoki v1.9.8.4 — Панель ведущего</title>
+  <link rel="stylesheet" href="css/style.css?v=19804">
 </head>
 <body>
   <div id="global-notifications" class="global-notifications" aria-live="polite" aria-atomic="false"></div>
@@ -60,7 +60,6 @@
       <div id="queue-tab" class="admin-tab-panel">
 
         <section class="panel admin-request-workspace">
-          <div class="admin-autoplay-slot"><button id="admin-autoplay-toggle" type="button" class="icon-button autoplay-icon-button hidden" aria-label="Приостановить автоплей" title="Приостановить автоплей" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button></div>
           <div class="admin-request-section">
           <h2>Заказать песню</h2>
           <form id="admin-request-form">
@@ -113,7 +112,7 @@
       <div id="settings-tab" class="admin-tab-panel hidden">
         <section class="panel">
           <h2>Настройки мероприятия</h2>
-          <label class="visibility-toggle"><input id="autoplay-setting" type="checkbox" checked> Автоплей</label>
+          <label class="visibility-toggle"><input id="autoplay-setting" type="checkbox" checked> Автоматическое воспроизведение</label>
           <label class="visibility-toggle"><input id="event-mode-setting" type="checkbox"> Режим мероприятия</label>
           <label class="visibility-toggle"><input id="orders-enabled-setting" type="checkbox" checked> Возможность заказов</label>
           <label>Длительность по умолчанию (М:СС)<input id="song-duration-setting" type="text" inputmode="numeric" pattern="[0-9]{1,2}:[0-5][0-9]" placeholder="5:00" value="5:00"></label>
@@ -126,8 +125,8 @@
 
     <footer class="footer footer-nav muted"><a href="index.html">Публичная панель</a><a href="queue.html">Страница Очередей</a><span aria-current="page">Панель ведущего</span></footer>
   </main>
-  <script src="js/config.js?v=19803"></script>
-  <script src="js/state-sync.js?v=19803"></script>
-  <script src="js/admin.js?v=19803"></script>
+  <script src="js/config.js?v=19804"></script>
+  <script src="js/state-sync.js?v=19804"></script>
+  <script src="js/admin.js?v=19804"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 /**
- * KaraLoki v1.9.8 — Google Apps Script backend.
+ * KaraLoki v1.9.8.4 — Google Apps Script backend.
  * Guest identity is the approved display name (case-insensitive matching).
  * Device tracking is retired. Account attribution is recorded by immutable account IDs. Google Sheets remains the database.
  * Admin identity and PIN are stored in the private Admin sheet. Admin sessions are server-validated.
@@ -339,7 +339,7 @@ function ensureCurrent_(){const pb=getPlayback_(),rows=getRows_(getSS_().getShee
 function advance_(result){const pb=getPlayback_();if(pb.currentSongId){const cur=getRows_(getSS_().getSheetByName("Queue")).find(r=>r.id===pb.currentSongId&&r.status==="Playing");if(cur){appendHistory_(cur,result);updateQueueStatus_(cur.id,result);}}setPlayback_({currentSongId:"",paused:"false",startedAt:"",phase:"idle",phaseStartedAt:"",remainingSeconds:"0"});ensureCurrent_();renumberQueue_();}
 function readySong_(p){const pb=getPlayback_(),settings=getSettings_(),rows=getRows_(getSS_().getSheetByName("Queue")),cur=rows.find(r=>r.id===pb.currentSongId&&r.status==="Playing");if(!cur||settings.eventMode||String(pb.phase)!=="ready")throw new Error("Сейчас нет песни, ожидающей подтверждения.");const requester=String(cur.requester||"");if(!validAdminSession_(p.adminToken)){if(!p.guestName||nameKey_(p.guestName)!==nameKey_(requester))throw new Error("Подтвердить готовность может только заказчик этой песни.");requireSession_(p.guestName,p.sessionToken);}setPlayback_({phase:"performance",phaseStartedAt:String(Date.now()),startedAt:new Date().toISOString(),paused:"false"});return{ok:true};}
 function finishSong_(p){const pb=getPlayback_(),rows=getRows_(getSS_().getSheetByName("Queue")),cur=rows.find(r=>r.id===pb.currentSongId&&r.status==="Playing");if(!cur||!["performance","waitingFinish"].includes(String(pb.phase)))throw new Error("Сейчас нет активного исполнения.");if(!validAdminSession_(p.adminToken)){if(!p.guestName||nameKey_(p.guestName)!==nameKey_(cur.requester))throw new Error("Завершить исполнение может только заказчик этой песни.");requireSession_(p.guestName,p.sessionToken);}advance_("Completed");return{ok:true};}
-function eventStartNow_(id){const ss=getSS_(),rows=getRows_(ss.getSheetByName("Queue")),target=rows.find(r=>r.id===id&&r.status==="Waiting");if(!getSettings_().eventMode)throw new Error("Сначала включите режим мероприятия.");if(!target)throw new Error("Песня не найдена в очереди.");const pb=getPlayback_(),cur=rows.find(r=>r.id===pb.currentSongId&&r.status==="Playing");if(cur){appendHistory_(cur,"Interrupted");updateQueueStatus_(cur.id,"Waiting");updatePosition_(cur.id,1);}updateQueueStatus_(id,"Playing");setPlayback_({currentSongId:id,phase:"event",phaseStartedAt:"",startedAt:"",paused:"false",remainingSeconds:"0"});renumberQueue_();}
+function eventStartNow_(id){const ss=getSS_(),rows=getRows_(ss.getSheetByName("Queue")),target=rows.find(r=>r.id===id&&r.status==="Waiting");if(!getSettings_().eventMode)throw new Error("Сначала включите режим мероприятия.");if(!target)throw new Error("Песня не найдена в очереди.");const pb=getPlayback_(),cur=rows.find(r=>r.id===pb.currentSongId&&r.status==="Playing");if(cur){updateQueueStatus_(cur.id,"Waiting");updatePosition_(cur.id,0);}updateQueueStatus_(id,"Playing");setPlayback_({currentSongId:id,phase:"event",phaseStartedAt:"",startedAt:"",paused:"false",remainingSeconds:"0"});renumberQueue_();}
 function playSong_(id){const ss=getSS_(),sh=ss.getSheetByName("Queue"),rows=getRows_(sh),target=rows.find(r=>r.id===id&&["Waiting","Completed","Skipped","Interrupted","Removed","Missed","Replayed"].includes(r.status));if(!target)throw new Error("Эта песня больше недоступна для запуска.");const pb=getPlayback_(),settings=getSettings_();if(pb.currentSongId){const cur=rows.find(r=>r.id===pb.currentSongId&&r.status==="Playing");if(cur){if(settings.eventMode){updateQueueStatus_(cur.id,"Waiting");updatePosition_(cur.id,1);}else{appendHistory_(cur,"Interrupted");updateQueueStatus_(cur.id,"Interrupted");}}}if(["Completed","Skipped","Interrupted","Removed","Missed","Replayed"].includes(target.status))setLatestHistoryResult_(id,"Replayed");updateQueueStatus_(id,"Playing");setPlayback_({currentSongId:id,paused:"false",startedAt:settings.eventMode?"":new Date().toISOString(),phase:settings.eventMode?"event":"ready",phaseStartedAt:settings.eventMode?"":String(Date.now()),remainingSeconds:settings.eventMode?"0":"120"});renumberQueue_();}
 
 function backwardPlay_(id){const ss=getSS_(),sh=ss.getSheetByName("Queue"),rows=getRows_(sh),target=rows.find(r=>r.id===id&&["Missed","Completed","Interrupted","Replayed","Skipped"].includes(String(r.status)));if(!target)throw new Error("Эта предыдущая песня больше недоступна.");const pb=getPlayback_(),cur=rows.find(r=>r.id===pb.currentSongId&&r.status==="Playing");if(cur){updateQueueStatus_(cur.id,"Waiting");updatePosition_(cur.id,1);}updateQueueStatus_(id,"Playing");setLatestHistoryResult_(id,"Replayed");setPlayback_({currentSongId:id,phase:getSettings_().eventMode?"event":"ready",phaseStartedAt:getSettings_().eventMode?"":String(Date.now()),startedAt:getSettings_().eventMode?"":new Date().toISOString(),paused:"false",remainingSeconds:getSettings_().eventMode?"0":"120"});renumberQueue_();}
@@ -388,13 +388,16 @@ function updateUser_(key,changes){const sh=getSS_().getSheetByName("Users"),v=sh
 function getSettings_(){const rows=getRows_(getSS_().getSheetByName("Settings")),o={autoplay:true,songSeconds:300,cooldownSeconds:900,eventMode:false,ordersEnabled:true};rows.forEach(r=>{if(r.key==="autoplay")o.autoplay=truthy_(r.value);if(r.key==="songSeconds")o.songSeconds=Math.max(60,Math.min(1200,Number(r.value)||300));if(r.key==="cooldownSeconds")o.cooldownSeconds=Math.max(0,Math.min(7200,Number(r.value)||0));if(r.key==="eventMode")o.eventMode=truthy_(r.value);if(r.key==="ordersEnabled")o.ordersEnabled=truthy_(r.value);});return o;}
 function setSetting_(key,value){const sh=getSS_().getSheetByName("Settings"),v=sh.getDataRange().getValues();for(let i=1;i<v.length;i++)if(String(v[i][0])===key){sh.getRange(i+1,2).setValue(value);return;}sh.appendRow([key,value]);}
 function saveSettings_(p){
-  const oldDuration=getSettings_().songSeconds;
+  const old=getSettings_(),oldDuration=old.songSeconds;
   const newDuration=Math.max(60,Math.min(1200,Number(p.songSeconds)||300));
-  const pb=getPlayback_(), now=Date.now();
+  const newEventMode=String(p.eventMode)==="true";
+  const pb=getPlayback_(),now=Date.now();
   setSetting_("autoplay",String(p.autoplay)==="true");
   setSetting_("songSeconds",newDuration);
   setSetting_("cooldownSeconds",Math.max(0,Math.min(7200,Number(p.cooldownSeconds)||0)));
-  if(pb.currentSongId){
+  setSetting_("eventMode",newEventMode);
+  setSetting_("ordersEnabled",String(p.ordersEnabled)!=="false");
+  if(pb.currentSongId&&!old.eventMode&&!newEventMode){
     if(String(pb.paused)==="true"){
       const oldRemaining=Math.max(0,Number(pb.remainingSeconds)||oldDuration);
       const elapsed=Math.max(0,oldDuration-oldRemaining);
@@ -403,6 +406,11 @@ function saveSettings_(p){
       const elapsed=Math.max(0,Math.floor((now-new Date(pb.startedAt).getTime())/1000));
       setPlayback_({startedAt:new Date(now-Math.min(elapsed,newDuration)*1000).toISOString()});
     }
+  }
+  if(newEventMode!==old.eventMode){
+    if(newEventMode){setPlayback_({phase:"event",phaseStartedAt:"",startedAt:"",paused:"false",remainingSeconds:"0"});}
+    else if(pb.currentSongId){setPlayback_({phase:"ready",phaseStartedAt:String(now),startedAt:new Date(now).toISOString(),paused:"false",remainingSeconds:"120"});}
+    else{setPlayback_({phase:"idle",phaseStartedAt:"",startedAt:"",paused:"false",remainingSeconds:"0"});}
   }
 }
 function setEventMode_(enabled){const pb=getPlayback_();setSetting_("eventMode",enabled);if(enabled){setPlayback_({phase:"event",phaseStartedAt:"",startedAt:"",paused:"false",remainingSeconds:"0"});}else if(pb.currentSongId){setPlayback_({phase:"ready",phaseStartedAt:String(Date.now()),startedAt:new Date().toISOString(),paused:"false",remainingSeconds:"120"});}}
