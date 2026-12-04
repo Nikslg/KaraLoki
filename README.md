@@ -1,4 +1,16 @@
-# KaraLoki v1.9.8.7 — tracklist duration visibility fix
+# KaraLoki v1.9.8.8
+
+Release based on the uploaded v1.9.8.7 archive.
+
+See `CHANGELOG_v1.9.8.8.md` for the complete changes and deployment instructions.
+
+Deployment:
+- Replace GitHub Pages files with this archive.
+- Replace Apps Script `Code.gs` and deploy a new Web App version.
+- Preserve the existing `/exec` URL in `js/config.js`.
+- No setup or migration function needs to be run.
+
+# KaraLoki v1.9.8.8 — tracklist duration visibility fix
 
 - Fixed active Guest and Public Queue tracklist duration rendering.
 - Added explicit CSS display rules for duration text beneath each song's requester.
@@ -11,7 +23,7 @@ Deployment:
 - Replace Apps Script Code.gs and deploy a new Web App version.
 - Keep the existing Apps Script /exec URL in js/config.js.
 
-# KaraLoki v1.9.8.7 — per-song duration and cleanup
+# KaraLoki v1.9.8.8 — per-song duration and cleanup
 
 - Removed the redundant default song-duration control from Admin Settings. Existing legacy Settings-sheet values are left untouched for compatibility.
 - Removed dead Pause/Resume/Skip client/backend action branches. Autoplay remains the only automatic-advance setting. Legacy playback fields remain intact for compatibility.
@@ -26,7 +38,7 @@ Deployment:
 - Keep the existing Apps Script /exec URL in js/config.js.
 - No setup or migration function needs to be run.
 
-## v1.9.8.7 — unified cross-page sizing and Admin layout consistency
+## v1.9.8.8 — unified cross-page sizing and Admin layout consistency
 
 - Introduces shared CSS sizing tokens and reusable rules across Guest (`index.html`), Public Queue (`queue.html`), and all four Admin tabs (Queue, History, Users, Settings).
 - Aligns panel padding/radius, headings, controls, list-entry sizing, section spacing, and responsive sizing principles while retaining page-specific content layouts.
@@ -35,13 +47,13 @@ Deployment:
 - Makes the Settings save flow await the authoritative state refresh, avoiding the previous overlapping refresh race.
 - No migration or setup function is required.
 
-# KaraLoki v1.9.8.7
+# KaraLoki v1.9.8.8
 
 
 KaraLoki karaoke queue. The Public Queue and Admin interface remain hosted on GitHub Pages. Google Apps Script remains the backend and Google Sheets remains the database.
 
 
-## v1.9.8.7 — Event Mode selection, saved settings, and layout corrections
+## v1.9.8.8 — Event Mode selection, saved settings, and layout corrections
 
 - Removed the Admin Resume/Pause control strip; Autoplay is controlled only in Settings and is labeled `Автоматическое воспроизведение`.
 - Settings remain local drafts until Save Settings commits Autoplay, Event Mode, order availability, default duration, and cooldown together. Failed saves restore the last confirmed settings.
@@ -118,7 +130,7 @@ KaraLoki karaoke queue. The Public Queue and Admin interface remain hosted on Gi
 ## Deployment (backup first)
 1. Make a copy of your existing Google spreadsheet and Apps Script project.
 2. In Apps Script, replace the existing `Code.gs` with `google-apps-script/Code.gs` from this archive and save.
-3. No setup or migration function needs to be run for v1.9.8.7. The v1.9.6 migration marker and existing sheets are preserved.
+3. No setup or migration function needs to be run for v1.9.8.8. The v1.9.6 migration marker and existing sheets are preserved.
 4. Open the `Admin` tab. Replace `CHANGE_ME` with your chosen Admin username and `0000` with your chosen four-digit PIN. Leave `enabled` as `true`. Do this before exposing the updated deployment.
 5. Deploy a new version of the existing Apps Script web app. Keep the same deployment URL if you update the existing deployment.
 6. Check `js/config.js` and make sure `API_URL` contains your Apps Script `/exec` URL. The archive retains the original placeholder if the uploaded source did not contain your live URL.

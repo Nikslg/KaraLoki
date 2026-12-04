@@ -104,9 +104,9 @@
       const body=document.createElement("div");body.className="queue-item-body";
       const song=document.createElement("div");song.className="queue-song";song.textContent=songLabel(item);
       const requester=document.createElement("div");requester.className="queue-requester";requester.textContent=`Заказал(а): ${item.requester||"—"}`;
-      const duration=document.createElement("span");duration.className="song-duration";duration.textContent=durationLabel(item);
-      if(kind==="current"){const marker=document.createElement("span");marker.className="current-queue-marker";marker.textContent="СЕЙЧАС ИГРАЕТ";body.append(marker,song,requester,duration);}
-      else body.append(song,requester,duration);
+      const duration=document.createElement("span");duration.className="song-duration";duration.textContent=`Продолжительность: ${durationLabel(item)}`;
+      if(kind==="current"){const marker=document.createElement("span");marker.className="current-queue-marker";marker.textContent="СЕЙЧАС ИГРАЕТ";body.append(marker,song,duration,requester);}
+      else body.append(song,duration,requester);
       li.append(num,body);appendPerformerBadge(li,item);list.appendChild(li);
     });
     if(showPendingTemplate){
@@ -116,8 +116,8 @@
       const song=document.createElement("div");song.className="queue-song";song.textContent=pendingSongRequest.artist?`${pendingSongRequest.song} — ${pendingSongRequest.artist}`:pendingSongRequest.song;
       const requester=document.createElement("div");requester.className="queue-requester";requester.textContent=pendingSongRequest.acknowledged?"Ваш заказ · Сохранено, обновляем очередь":"Ваш заказ · Отправляем...";
       const status=document.createElement("span");status.className="pending-song-status";status.textContent=pendingSongRequest.acknowledged?"Сохранено · синхронизируем очередь":"Ожидание подтверждения";
-      const duration=document.createElement("span");duration.className="song-duration";duration.textContent=durationLabel(pendingSongRequest);
-      body.append(song,requester,status,duration);li.append(icon,body);appendPerformerBadge(li,pendingSongRequest);list.appendChild(li);
+      const duration=document.createElement("span");duration.className="song-duration";duration.textContent=`Продолжительность: ${durationLabel(pendingSongRequest)}`;
+      body.append(song,duration,requester,status);li.append(icon,body);appendPerformerBadge(li,pendingSongRequest);list.appendChild(li);
     }
   }
   function render(state){
@@ -125,7 +125,7 @@
     $("current-song").textContent=current?songLabel(current):"Пока ничего не играет";
     $("current-requester").textContent=current?`Заказал(а): ${current.requester}`:"Будьте первым, кто закажет песню";
     $("playback-state").textContent=state.eventMode?"Режим мероприятия":(state.phase==="ready"?"Приготовьтесь":(state.phase==="waitingFinish"?"Ожидание завершения":(current?"Играет":"Ожидание")));
-    const isRequester=!!(current&&guestName&&normalizeName(current.requester)===normalizeName(guestName));const readyBtn=$("ready-button"),finishBtn=$("finish-button");if(readyBtn){const visible=!!(current&&state.phase==="ready"&&!state.eventMode&&isRequester);readyBtn.classList.toggle("hidden",!visible);readyBtn.disabled=!visible;readyBtn.onclick=()=>api("readySong",{guestName,sessionToken}).then(()=>refresh(true)).catch(e=>msg("request-message",e.message,true));}if(finishBtn){const visible=!!(current&&["performance","waitingFinish"].includes(state.phase)&&!state.eventMode&&isRequester);finishBtn.classList.toggle("hidden",!visible);finishBtn.disabled=!visible;finishBtn.onclick=()=>api("finishSong",{guestName,sessionToken}).then(()=>refresh(true)).catch(e=>msg("request-message",e.message,true));}
+    const isRequester=!!(current&&guestName&&normalizeName(current.requester)===normalizeName(guestName));const readyBtn=$("ready-button"),finishBtn=$("finish-button");if(readyBtn){const visible=!!(current&&state.phase==="ready"&&!state.eventMode&&isRequester);readyBtn.classList.toggle("hidden",!visible);readyBtn.disabled=!visible;readyBtn.onclick=()=>{if(readyBtn.dataset.busy==="1")return;readyBtn.dataset.busy="1";readyBtn.disabled=true;readyBtn.classList.add("is-action-pending");api("readySong",{guestName,sessionToken,songId:current.id}).then(()=>{msg("request-message","Готовность подтверждена.");return refresh(true);}).catch(e=>msg("request-message",e.message,true)).finally(()=>{readyBtn.dataset.busy="0";readyBtn.classList.remove("is-action-pending");if(lastState)render(lastState);});};}if(finishBtn){const visible=!!(current&&["performance","waitingFinish"].includes(state.phase)&&!state.eventMode&&isRequester);finishBtn.classList.toggle("hidden",!visible);finishBtn.disabled=!visible;finishBtn.onclick=()=>{if(finishBtn.dataset.busy==="1")return;finishBtn.dataset.busy="1";finishBtn.disabled=true;finishBtn.classList.add("is-action-pending");api("finishSong",{guestName,sessionToken,songId:current.id}).then(()=>{msg("request-message","Песня завершена.");return refresh(true);}).catch(e=>msg("request-message",e.message,true)).finally(()=>{finishBtn.dataset.busy="0";finishBtn.classList.remove("is-action-pending");if(lastState)render(lastState);});};}
     countdownPaused=!!state.paused;serverOffsetMs=Number(state.serverNow||Date.now())-Date.now();const timedPhase=["ready","performance"].includes(state.phase)&&!state.eventMode;countdownTarget=current&&!countdownPaused&&timedPhase?(state.expiresAt?Number(state.expiresAt):Date.now()+serverOffsetMs+Math.max(0,Number(state.remainingSeconds)||0)*1000):null;zeroRefreshRequested=false;
     $("countdown").textContent=current&&state.phase==="waitingFinish"?"00:00":(current&&state.remainingSeconds!==null?time(state.remainingSeconds):"—");$("countdown").classList.toggle("paused",countdownPaused);
     renderQueue(state);
@@ -331,6 +331,7 @@
   window.addEventListener("focus",()=>{if(document.visibilityState==="visible")startHeartbeat();});
   window.addEventListener("pagehide",stopHeartbeat);
   if(document.visibilityState==="visible")startHeartbeat();
+  $("song-duration-input")?.addEventListener("blur",()=>{const input=$("song-duration-input");const value=String(input.value||"").trim();if(!value)return;const seconds=clockToSeconds(value,60,1200);if(seconds!==null)input.value=time(seconds);});
   $("request-form").addEventListener("submit",async e=>{
     e.preventDefault();
     if(busy||pendingSongRequest)return;

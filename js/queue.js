@@ -44,9 +44,9 @@
       const body=document.createElement("div");body.className="queue-item-body";
       const song=document.createElement("div");song.className="queue-song";song.textContent=songLabel(item);
       const requester=document.createElement("div");requester.className="queue-requester";requester.textContent=`Заказал(а): ${item.requester||"—"}`;
-      const duration=document.createElement("span");duration.className="song-duration";duration.textContent=durationLabel(item);
-      if(kind==="current"){const marker=document.createElement("span");marker.className="current-queue-marker";marker.textContent="СЕЙЧАС ИГРАЕТ";body.append(marker,song,requester,duration);}
-      else body.append(song,requester,duration);
+      const duration=document.createElement("span");duration.className="song-duration";duration.textContent=`Продолжительность: ${durationLabel(item)}`;
+      if(kind==="current"){const marker=document.createElement("span");marker.className="current-queue-marker";marker.textContent="СЕЙЧАС ИГРАЕТ";body.append(marker,song,duration,requester);}
+      else body.append(song,duration,requester);
       li.append(num,body);appendPerformerBadge(li,item);list.appendChild(li);
     });
   }
@@ -56,7 +56,7 @@
     $("current-song").textContent=current?songLabel(current):"Пока ничего не играет";
     $("current-requester").textContent=current?`Заказал(а): ${current.requester||"—"}`:"Будьте первым, кто закажет песню";
     $("playback-state").textContent=state.eventMode?"Режим мероприятия":(state.phase==="ready"?"Приготовьтесь":(state.phase==="waitingFinish"?"Ожидание завершения":(current?"Играет":"Ожидание")));
-    const ready=$("ready-button"),finish=$("finish-button");if(ready){const visible=!!(current&&state.phase==="ready"&&!state.eventMode);ready.classList.toggle("hidden",!visible);ready.disabled=!visible;ready.onclick=()=>api("readySong",{adminToken}).then(refresh).catch(e=>{const el=$("queue-error");el.textContent=e.message;el.classList.remove("hidden");});}if(finish){const visible=!!(current&&["performance","waitingFinish"].includes(state.phase)&&!state.eventMode);finish.classList.toggle("hidden",!visible);finish.disabled=!visible;finish.onclick=()=>api("finishSong",{adminToken}).then(refresh).catch(e=>{const el=$("queue-error");el.textContent=e.message;el.classList.remove("hidden");});}
+    const ready=$("ready-button"),finish=$("finish-button");if(ready){const visible=!!(current&&state.phase==="ready"&&!state.eventMode);ready.classList.toggle("hidden",!visible);ready.disabled=!visible;ready.onclick=()=>{if(ready.dataset.busy==="1")return;ready.dataset.busy="1";ready.disabled=true;ready.classList.add("is-action-pending");api("readySong",{adminToken,songId:current.id}).then(refresh).catch(e=>{const el=$("queue-error");el.textContent=e.message;el.classList.remove("hidden");}).finally(()=>{ready.dataset.busy="0";ready.classList.remove("is-action-pending");});};}if(finish){const visible=!!(current&&["performance","waitingFinish"].includes(state.phase)&&!state.eventMode);finish.classList.toggle("hidden",!visible);finish.disabled=!visible;finish.onclick=()=>{if(finish.dataset.busy==="1")return;finish.dataset.busy="1";finish.disabled=true;finish.classList.add("is-action-pending");api("finishSong",{adminToken,songId:current.id}).then(refresh).catch(e=>{const el=$("queue-error");el.textContent=e.message;el.classList.remove("hidden");}).finally(()=>{finish.dataset.busy="0";finish.classList.remove("is-action-pending");});};}
     countdownPaused=!!state.paused;serverOffsetMs=Number(state.serverNow||Date.now())-Date.now();
     const timedPhase=["ready","performance"].includes(state.phase)&&!state.eventMode;countdownTarget=current&&!countdownPaused&&timedPhase?(state.expiresAt?Number(state.expiresAt):Date.now()+serverOffsetMs+Math.max(0,Number(state.remainingSeconds)||0)*1000):null;
     $("countdown").textContent=current&&state.phase==="waitingFinish"?"00:00":(current&&state.remainingSeconds!==null?time(state.remainingSeconds):"—");

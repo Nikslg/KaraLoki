@@ -1,5 +1,5 @@
 (() => {
-  // KaraLoki v1.9.8.7 — admin client.
+  // KaraLoki v1.9.8.8 — admin client.
   "use strict";
   const cfg=window.KARALOKI_CONFIG||{},$=id=>document.getElementById(id),ADMIN_TOKEN_KEY="karaloki_admin_token",ADMIN_NAME_KEY="karaloki_admin_username";
   const adminKeepKey="karaloki_admin_keep",adminStore=localStorage.getItem(adminKeepKey)==="true"?localStorage:sessionStorage;
@@ -89,7 +89,8 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
       const requester=document.createElement("div");requester.className="queue-requester";
       const stamp=item.requestedAt?new Date(Number(item.requestedAt)).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):"";
       requester.textContent=`${item.requester||"—"}${stamp?" · Заказ: "+stamp:""}`;
-      body.append(song,requester);
+      const duration=document.createElement("span");duration.className="song-duration";duration.textContent=`Продолжительность: ${durationLabel(item)||"03:00"}`;
+      body.append(song,duration,requester);
       if(kind==="current"){const marker=document.createElement("span");marker.className="current-queue-marker";marker.textContent="СЕЙЧАС ИГРАЕТ";body.prepend(marker);}
       li.append(num,body);appendPerformerBadge(li,item);
       if(kind==="previous"){const actions=document.createElement("div");actions.className="queue-actions";actions.append(makeButton("↶","Вернуть эту песню в текущую",()=>optimisticPlaybackAction("backwardPlay",{songId:item.id})));li.append(actions);}
@@ -195,14 +196,14 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
       const num=document.createElement("span");num.className="queue-number";num.textContent=mode==="history"?"◷":String(index+1).padStart(2,"0");
       const body=document.createElement("div");body.className="queue-item-body";
       const song=document.createElement("div");song.className="queue-song";song.textContent=label(item);
-      const requester=document.createElement("div");requester.className="queue-requester";requester.textContent=item.requester||"—";
-      body.append(song,requester);
+      const requester=document.createElement("div");requester.className="queue-requester";requester.textContent=`Заказал(а): ${item.requester||"—"}`;
+      body.append(song);
       if(mode==="history"){
-        const duration=document.createElement("span");duration.className="song-duration";duration.textContent=durationLabel(item);body.append(duration);
+        if(Number(item.durationSeconds)>0){const duration=document.createElement("span");duration.className="song-duration";duration.textContent=`Продолжительность: ${durationLabel(item)}`;body.append(duration);}body.append(requester);
         const meta=document.createElement("div");meta.className="history-entry-meta";
         const status=document.createElement("span");status.className=`history-status-pill ${historyStatusClass(item.result)}`;status.textContent=historyStatus(item.result||"");
         const played=document.createElement("time");played.className="history-played-at";played.textContent=historyTime(item.playedAt);meta.append(status,played);body.append(meta);
-      }
+      }else body.append(requester);
       const performerBadge=document.createElement("span");performerBadge.className="performer-pill";performerBadge.textContent=["Соло","Дуо","Любое"].includes(item?.performerCount)?item.performerCount:"Любое";
       const actions=document.createElement("div");actions.className="queue-actions";
       if(mode==="history"){
@@ -335,7 +336,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
       
       if(document.activeElement!==$("cooldown-setting"))$("cooldown-setting").value=secondsToClock(settings.cooldownSeconds??900);
     }
-    if($("admin-ready-button")){const visible=!!(state.current&&state.phase==="ready"&&!state.eventMode);$("admin-ready-button").classList.toggle("hidden",!visible);$("admin-ready-button").disabled=!visible;$("admin-ready-button").onclick=()=>optimisticPlaybackAction("readySong");}if($("admin-finish-button")){const visible=!!(state.current&&["performance","waitingFinish"].includes(state.phase)&&!state.eventMode);$("admin-finish-button").classList.toggle("hidden",!visible);$("admin-finish-button").disabled=!visible;$("admin-finish-button").onclick=()=>optimisticPlaybackAction("finishSong");}
+    if($("admin-ready-button")){const visible=!!(state.current&&state.phase==="ready"&&!state.eventMode);$("admin-ready-button").classList.toggle("hidden",!visible);$("admin-ready-button").disabled=!visible;$("admin-ready-button").onclick=()=>{if($("admin-ready-button").dataset.busy==="1")return;$("admin-ready-button").dataset.busy="1";$("admin-ready-button").disabled=true;$("admin-ready-button").classList.add("is-action-pending");optimisticPlaybackAction("readySong",{songId:state.current.id});};}if($("admin-finish-button")){const visible=!!(state.current&&["performance","waitingFinish"].includes(state.phase)&&!state.eventMode);$("admin-finish-button").classList.toggle("hidden",!visible);$("admin-finish-button").disabled=!visible;$("admin-finish-button").onclick=()=>{if($("admin-finish-button").dataset.busy==="1")return;$("admin-finish-button").dataset.busy="1";$("admin-finish-button").disabled=true;$("admin-finish-button").classList.add("is-action-pending");optimisticPlaybackAction("finishSong",{songId:state.current.id});};}
     $("queue-count").textContent=`${(state.queue||[]).length} песен`;$("shuffle-button").disabled=Math.max(0,(state.queue||[]).length-3)<2;$("history-count").textContent=String((state.history||[]).length);renderUsers(state.users||[]);
   }
   async function refresh(force=false){
@@ -487,6 +488,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
       catch(_){lastState=playbackConfirmedState;if(lastState)render(lastState);}
       message("control-message",`${err.message} Состояние синхронизировано с сервером.`,true);
     }finally{
+      ["admin-ready-button","admin-finish-button"].forEach(id=>{const b=$(id);if(b){b.dataset.busy="0";b.classList.remove("is-action-pending");}});
       playbackConfirmedState=null;playbackQueueRunning=false;playbackActionBusy=false;optimisticOps=Math.max(0,optimisticOps-1);
     }
   }
@@ -513,6 +515,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
   });
   
   $("clear-queue-button").addEventListener("click",()=>{if(confirm("Очистить все ожидающие песни? Ожидание затронутых гостей будет снято. История сохранится."))adminAction("clearQueue");});
+  $("admin-song-duration-input")?.addEventListener("blur",()=>{const input=$("admin-song-duration-input");const value=String(input.value||"").trim();if(!value)return;const seconds=clockToSeconds(value,60,1200);if(seconds!==null)input.value=secondsToClock(seconds);});
   $("admin-request-form").addEventListener("submit",async e=>{
     e.preventDefault();if(adminSongBusy||pendingAdminSong)return;
     const song=$("admin-song-input").value.trim(),artist=$("admin-artist-input").value.trim(),performerCount=selectedPerformerCount(),durationSeconds=clockToSeconds($("admin-song-duration-input")?.value||"03:00",60,1200);if(!song)return;if(durationSeconds===null){message("admin-request-message","Введите длительность в формате ММ:СС.",true);return;}

@@ -898,3 +898,21 @@ input[type="checkbox"]{min-height:17px;width:17px;height:17px}
   font-weight:650;
   line-height:1.25;
 }
+
+
+/* v1.9.8.8: disabled duration input follows the shared disabled-field treatment */
+#song-duration-input:disabled,
+#admin-song-duration-input:disabled{
+  color:var(--muted);
+  -webkit-text-fill-color:var(--muted);
+  opacity:.72;
+  cursor:wait;
+}
+
+/* v1.9.8.8: reserve the Admin page scrollbar gutter to prevent tab-to-tab horizontal shifts */
+html:has(.admin-page){scrollbar-gutter:stable}
+
+.queue-item-body .song-duration{display:block;margin-top:3px;color:var(--muted);font-size:.78rem;font-weight:650;line-height:1.25}
+.queue-item-body .queue-requester{display:block;margin-top:2px}
+
+.queue-item-body .pending-song-status{display:block;margin-top:3px}
