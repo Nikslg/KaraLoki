@@ -325,9 +325,9 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
     renderPlayback(state);
     
     renderCombinedQueue(state);renderSongList("history-list",state.history||[],"history");
-    const settings=state.settings||{};if($("autoplay-toggle")){$("autoplay-toggle").textContent=settings.autoplay!==false?"Автоплей: ВКЛ":"Автоплей: ВЫКЛ";$ ("autoplay-toggle").setAttribute("aria-pressed",String(settings.autoplay!==false));}if(document.activeElement!==$("song-duration-setting"))$("song-duration-setting").value=secondsToClock(settings.songSeconds||300);if(document.activeElement!==$("cooldown-setting"))$("cooldown-setting").value=secondsToClock(settings.cooldownSeconds??900);
-    $("event-mode-button").textContent=state.eventMode?"Режим мероприятия: ВКЛ":"Режим мероприятия: ВЫКЛ";$("event-mode-button").classList.remove("danger");$("event-mode-button").setAttribute("aria-pressed",String(!!state.eventMode));if($("orders-enabled-setting"))$("orders-enabled-setting").checked=settings.ordersEnabled!==false;
-    if($("admin-ready-button")){$("admin-ready-button").disabled=!(state.current&&state.phase==="ready"&&!state.eventMode);$("admin-ready-button").onclick=()=>optimisticPlaybackAction("readySong");}if($("admin-finish-button")){$("admin-finish-button").disabled=!(state.current&&["performance","waitingFinish"].includes(state.phase)&&!state.eventMode);$("admin-finish-button").onclick=()=>optimisticPlaybackAction("finishSong");}
+    const settings=state.settings||{};if($("autoplay-setting"))$("autoplay-setting").checked=settings.autoplay!==false;if(document.activeElement!==$("song-duration-setting"))$("song-duration-setting").value=secondsToClock(settings.songSeconds||300);if(document.activeElement!==$("cooldown-setting"))$("cooldown-setting").value=secondsToClock(settings.cooldownSeconds??900);
+    if($("event-mode-setting"))$("event-mode-setting").checked=!!state.eventMode;if($("orders-enabled-setting"))$("orders-enabled-setting").checked=settings.ordersEnabled!==false;
+    if($("admin-ready-button")){const visible=!!(state.current&&state.phase==="ready"&&!state.eventMode);$("admin-ready-button").classList.toggle("hidden",!visible);$("admin-ready-button").disabled=!visible;$("admin-ready-button").onclick=()=>optimisticPlaybackAction("readySong");}if($("admin-finish-button")){const visible=!!(state.current&&["performance","waitingFinish"].includes(state.phase)&&!state.eventMode);$("admin-finish-button").classList.toggle("hidden",!visible);$("admin-finish-button").disabled=!visible;$("admin-finish-button").onclick=()=>optimisticPlaybackAction("finishSong");}
     $("queue-count").textContent=`${(state.queue||[]).length} песен`;$("shuffle-button").disabled=Math.max(0,(state.queue||[]).length-3)<2;$("history-count").textContent=String((state.history||[]).length);renderUsers(state.users||[]);
   }
   async function refresh(force=false){
@@ -501,8 +501,8 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
     message("control-message","Изменение применено. Сохраняем в фоне…");
     if(!playbackQueueRunning)drainPlaybackActionQueue();
   }
-  $("event-mode-button").addEventListener("click",()=>optimisticPlaybackAction("setEventMode",{enabled:String(!lastState?.eventMode)}));
-  $("autoplay-toggle").addEventListener("click",()=>adminAction("saveSettings",{autoplay:String(!(lastState?.settings?.autoplay!==false)),songSeconds:String(lastState?.settings?.songSeconds||300),cooldownSeconds:String(lastState?.settings?.cooldownSeconds??900)}));
+  $("event-mode-setting").addEventListener("change",e=>optimisticPlaybackAction("setEventMode",{enabled:String(e.target.checked)}));
+  $("autoplay-setting").addEventListener("change",e=>adminAction("saveSettings",{autoplay:String(e.target.checked),songSeconds:String(lastState?.settings?.songSeconds||300),cooldownSeconds:String(lastState?.settings?.cooldownSeconds??900)}));
   $("orders-enabled-setting").addEventListener("change",e=>adminAction("setOrdersEnabled",{enabled:String(e.target.checked)}));
   $("shuffle-button").addEventListener("click",()=>{const n=Math.max(0,(lastState?.queue||[]).length-3);if(n<2)return;if(confirm(`Перемешать ${n} песен после первых трёх?`))adminAction("shuffle");});
   $("clear-history-button").addEventListener("click",()=>{if(confirm("Отметить все записи истории как очищенные? Данные останутся в Google Sheets."))adminAction("clearHistory");});

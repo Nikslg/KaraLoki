@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090914">
   <meta name="referrer" content="no-referrer">
-  <title>KaraLoki v1.9.8 — Панель ведущего</title>
-  <link rel="stylesheet" href="css/style.css?v=19800">
+  <title>KaraLoki v1.9.8.1 — Панель ведущего</title>
+  <link rel="stylesheet" href="css/style.css?v=19801">
 </head>
 <body>
   <div id="global-notifications" class="global-notifications" aria-live="polite" aria-atomic="false"></div>
@@ -18,6 +18,7 @@
       <div id="current-song" class="current-title">Пока ничего не играет</div>
       <div id="current-requester" class="muted">Нет активного заказа</div>
       <div class="timer-line"><span id="playback-state" class="status-pill">Ожидание</span><span id="countdown" class="countdown">—</span></div>
+      <div class="shared-performance-actions"><button id="admin-ready-button" type="button" class="secondary hidden" disabled>Приготовиться</button><button id="admin-finish-button" type="button" class="secondary hidden" disabled>Завершить</button></div>
     </div>
   </header>
 
@@ -59,16 +60,6 @@
       <div id="queue-tab" class="admin-tab-panel">
 
         <section class="panel admin-request-workspace">
-          <div class="playback-controls-section">
-            <h2>Управление воспроизведением</h2>
-            <div class="control-grid">
-              <button id="admin-ready-button" class="secondary" type="button" disabled>Приготовиться</button>
-              <button id="admin-finish-button" class="secondary" type="button" disabled>Завершить</button>
-              <button id="autoplay-toggle" class="primary" type="button" aria-pressed="true">Автоплей: ВКЛ</button>
-              <button id="event-mode-button" class="secondary" type="button">Режим мероприятия: ВЫКЛ</button>
-            </div>
-            <p id="control-message" class="message" aria-live="polite"></p>
-          </div>
           <div class="admin-request-section">
           <h2>Заказать песню</h2>
           <form id="admin-request-form">
@@ -121,6 +112,8 @@
       <div id="settings-tab" class="admin-tab-panel hidden">
         <section class="panel">
           <h2>Настройки мероприятия</h2>
+          <label class="visibility-toggle"><input id="autoplay-setting" type="checkbox" checked> Автоплей</label>
+          <label class="visibility-toggle"><input id="event-mode-setting" type="checkbox"> Режим мероприятия</label>
           <label class="visibility-toggle"><input id="orders-enabled-setting" type="checkbox" checked> Возможность заказов</label>
           <label>Длительность по умолчанию (М:СС)<input id="song-duration-setting" type="text" inputmode="numeric" pattern="[0-9]{1,2}:[0-5][0-9]" placeholder="5:00" value="5:00"></label>
           <label>Задержка между заявками (М:СС)<input id="cooldown-setting" type="text" inputmode="numeric" pattern="[0-9]{1,3}:[0-5][0-9]" placeholder="15:00" value="15:00" maxlength="6"></label>
@@ -132,8 +125,8 @@
 
     <footer class="footer footer-nav muted"><a href="index.html">Публичная панель</a><a href="queue.html">Страница Очередей</a><span aria-current="page">Панель ведущего</span></footer>
   </main>
-  <script src="js/config.js?v=19800"></script>
-  <script src="js/state-sync.js?v=19800"></script>
-  <script src="js/admin.js?v=19800"></script>
+  <script src="js/config.js?v=19801"></script>
+  <script src="js/state-sync.js?v=19801"></script>
+  <script src="js/admin.js?v=19801"></script>
 </body>
 </html>

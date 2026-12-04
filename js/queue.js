@@ -1,7 +1,12 @@
 (() => {
   "use strict";
   const cfg=window.KARALOKI_CONFIG||{},$=id=>document.getElementById(id);
-  let refreshBusy=false,lastState=null,serverOffsetMs=0,countdownTarget=null,countdownPaused=false,zeroAdvanceBusy=false;
+  let refreshBusy=false,lastState=null,serverOffsetMs=0,countdownTarget=null,countdownPaused=false,zeroAdvanceBusy=false,adminToken=sessionStorage.getItem("kl_queue_admin_token")||"";
+  const ADMIN_TOKEN_KEY="kl_queue_admin_token";
+  function unlocked(value){$("queue-login-panel").classList.toggle("hidden",!!value);$("queue-content").classList.toggle("hidden",!value);$("startup-loading")?.classList.add("is-hidden");}
+  async function digest(value){return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value)))).map(b=>b.toString(16).padStart(2,"0")).join("");}
+  $("queue-login-form").addEventListener("submit",async e=>{e.preventDefault();const pin=$("queue-pin-input").value.trim(),button=$("queue-login-button");if(!/^\d{4}$/.test(pin)){ $("queue-login-message").textContent="PIN должен состоять ровно из четырёх цифр.";return;}button.disabled=true;$("queue-login-message").textContent="Проверяем PIN…";try{if(!window.crypto?.subtle)throw new Error("Для безопасного входа нужен современный браузер с HTTPS.");const challenge=await api("adminChallenge",{pinOnly:"true"});const verifier=await digest(challenge.salt+":"+pin),proof=await digest(verifier+":"+challenge.nonce);const result=await api("adminCheck",{pinOnly:"true",nonce:challenge.nonce,proof});adminToken=result.adminToken;sessionStorage.setItem(ADMIN_TOKEN_KEY,adminToken);$("queue-pin-input").value="";$("queue-login-message").textContent="";unlocked(true);await refresh();}catch(err){$("queue-login-message").textContent=err.message||"Не удалось войти.";}finally{button.disabled=false;}});
+  $("queue-logout").addEventListener("click",()=>{const token=adminToken;adminToken="";sessionStorage.removeItem(ADMIN_TOKEN_KEY);unlocked(false);api("adminLogout",{adminToken:token}).catch(()=>{});});
   function api(action,params={}){
     if(!cfg.API_URL||cfg.API_URL.includes("PASTE_YOUR"))return Promise.reject(new Error("Сначала укажите URL Apps Script в js/config.js."));
     return new Promise((resolve,reject)=>{
@@ -49,7 +54,7 @@
     $("current-song").textContent=current?songLabel(current):"Пока ничего не играет";
     $("current-requester").textContent=current?`Заказал(а): ${current.requester||"—"}`:"Будьте первым, кто закажет песню";
     $("playback-state").textContent=state.eventMode?"Режим мероприятия":(state.phase==="ready"?"Приготовьтесь":(state.phase==="waitingFinish"?"Ожидание завершения":(current?"Играет":"Ожидание")));
-    const ready=$("ready-button"),finish=$("finish-button");if(ready){ready.disabled=!(current&&state.phase==="ready"&&!state.eventMode);ready.onclick=()=>api("readySong",{source:"queue"}).then(refresh).catch(e=>{const el=$("queue-error");el.textContent=e.message;el.classList.remove("hidden");});}if(finish){finish.disabled=!(current&&["performance","waitingFinish"].includes(state.phase)&&!state.eventMode);finish.onclick=()=>api("finishSong",{source:"queue"}).then(refresh).catch(e=>{const el=$("queue-error");el.textContent=e.message;el.classList.remove("hidden");});}
+    const ready=$("ready-button"),finish=$("finish-button");if(ready){const visible=!!(current&&state.phase==="ready"&&!state.eventMode);ready.classList.toggle("hidden",!visible);ready.disabled=!visible;ready.onclick=()=>api("readySong",{adminToken}).then(refresh).catch(e=>{const el=$("queue-error");el.textContent=e.message;el.classList.remove("hidden");});}if(finish){const visible=!!(current&&["performance","waitingFinish"].includes(state.phase)&&!state.eventMode);finish.classList.toggle("hidden",!visible);finish.disabled=!visible;finish.onclick=()=>api("finishSong",{adminToken}).then(refresh).catch(e=>{const el=$("queue-error");el.textContent=e.message;el.classList.remove("hidden");});}
     countdownPaused=!!state.paused;serverOffsetMs=Number(state.serverNow||Date.now())-Date.now();
     const timedPhase=["ready","performance"].includes(state.phase)&&!state.eventMode;countdownTarget=current&&!countdownPaused&&timedPhase?(state.expiresAt?Number(state.expiresAt):Date.now()+serverOffsetMs+Math.max(0,Number(state.remainingSeconds)||0)*1000):null;
     $("countdown").textContent=current&&state.remainingSeconds!==null?time(state.remainingSeconds):"—";
@@ -58,7 +63,7 @@
   }
   async function refresh(){
     if(refreshBusy)return;refreshBusy=true;
-    try{const result=await api("state");render(result.state);}
+    try{const result=await api("state",{adminToken});render(result.state);}
     catch(error){$("queue-error").textContent=error.message||"Не удалось обновить очередь.";$("queue-error").classList.remove("hidden");}
     finally{refreshBusy=false;}
   }
@@ -69,6 +74,6 @@
       if(remaining<=0&&!zeroAdvanceBusy&&lastState?.current&&!lastState.eventMode&&["ready","performance"].includes(lastState.phase)){zeroAdvanceBusy=true;api("advanceIfExpired").catch(()=>{}).finally(()=>{zeroAdvanceBusy=false;refresh();});}
     }
   },1000);
-  refresh();
-  window.KaraLokiStateSync?.start(refresh,Math.max(5000,Number(cfg.REFRESH_MS)||5000));
+  if(adminToken){unlocked(true);refresh();}else unlocked(false);
+  window.KaraLokiStateSync?.start(()=>{if(adminToken)refresh();},Math.max(5000,Number(cfg.REFRESH_MS)||5000));
 })();

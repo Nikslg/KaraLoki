@@ -732,3 +732,7 @@ body{
 
 /* v1.9.8 compact duration and performer layout */
 .request-meta-row{display:grid;grid-template-columns:minmax(110px,.72fr) minmax(0,1.28fr);gap:12px;align-items:end;margin:10px 0 14px}.request-meta-row>label{display:flex;flex-direction:column;gap:6px}.request-meta-row input{min-width:0}.request-meta-row .performer-field{margin:0}.shared-performance-actions{display:flex;gap:8px;justify-content:center;margin-top:10px}.shared-performance-actions button:disabled,.control-grid button:disabled{opacity:.42;cursor:not-allowed}@media(max-width:520px){.request-meta-row{grid-template-columns:minmax(90px,.65fr) minmax(0,1.35fr);gap:8px}.shared-performance-actions button{flex:1}}
+
+/* v1.9.8.1 review fixes */
+.request-meta-row{grid-template-columns:minmax(0,1.28fr) minmax(110px,.72fr)}.request-meta-row>label input{width:100%;max-width:180px}.request-meta-row .performer-selector{max-width:none}
+@media(max-width:520px){.request-meta-row{grid-template-columns:minmax(0,1.28fr) minmax(90px,.72fr)}}

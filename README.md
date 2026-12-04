@@ -1,4 +1,4 @@
-# KaraLoki v1.9.8
+# KaraLoki v1.9.8.1
 
 
 KaraLoki karaoke queue. The Public Queue and Admin interface remain hosted on GitHub Pages. Google Apps Script remains the backend and Google Sheets remains the database.
@@ -63,7 +63,7 @@ KaraLoki karaoke queue. The Public Queue and Admin interface remain hosted on Gi
 ## Deployment (backup first)
 1. Make a copy of your existing Google spreadsheet and Apps Script project.
 2. In Apps Script, replace the existing `Code.gs` with `google-apps-script/Code.gs` from this archive and save.
-3. No setup or migration function needs to be run for v1.9.8. The v1.9.6 migration marker and existing sheets are preserved.
+3. No setup or migration function needs to be run for v1.9.8.1. The v1.9.6 migration marker and existing sheets are preserved.
 4. Open the `Admin` tab. Replace `CHANGE_ME` with your chosen Admin username and `0000` with your chosen four-digit PIN. Leave `enabled` as `true`. Do this before exposing the updated deployment.
 5. Deploy a new version of the existing Apps Script web app. Keep the same deployment URL if you update the existing deployment.
 6. Check `js/config.js` and make sure `API_URL` contains your Apps Script `/exec` URL. The archive retains the original placeholder if the uploaded source did not contain your live URL.
@@ -76,7 +76,7 @@ In the private `Admin` sheet, replace the `pin` cell with exactly four digits. O
 ## Important migration safety
 - **Do not run `setupKaraLoki()` for this update.** The legacy setup function performs unrelated migrations.
 - Do not delete or rename existing `Queue`, `Playback`, `History`, `Users`, `Sessions`, `SessionTransfers`, or `Settings` tabs.
-- Take a spreadsheet backup before deployment. No migration is required for v1.9.8.
+- Take a spreadsheet backup before deployment. No migration is required for v1.9.8.1.
 - Device tracking was retired in v1.9.6; the legacy `Devices` sheet is removed by the one-time migration. The `Добавить аккаунт` control and its sponsored-registration workflow were removed in v1.9.7.
 
 ## Validation
@@ -245,14 +245,15 @@ This release includes an Apps Script optimization in `google-apps-script/Code.gs
 **Deployment and migration:** Upload the frontend files, replace `Code.gs`, and deploy a new Apps Script Web App version. Preserve your actual `/exec` URL in `js/config.js`. Then run `setupKaraLoki()` once from the Apps Script editor. It will preserve Users/PINs/statuses and Queue, while clearing History/cooldowns and retiring device records. Do not manually delete columns or sheets before running it.
 
 
-## v1.9.8 — two-stage performance flow
+## v1.9.8.1 — two-stage performance flow
 
 - Added per-song duration input (default 03:00; accepted range 01:00–20:00).
 - Added fixed two-minute preparation and requested-duration performance phases.
-- Added shared Queue-page readiness/completion actions and requester-only guest actions.
-- Added Admin readiness/completion controls, Autoplay toggle, and separate order-availability setting.
-- Added timer-free Event Mode; Admin queue Play interrupts the current song and returns it to the front of the queue.
+- Fixed the Guest request form structure and restored the compact two-row layout. The test arrangement places Performer Count on the left and Duration on the right; Song Name and Artist remain side by side above.
+- Preparation and completion actions now share the same header position on Guest, Queue, and Admin pages and are mutually exclusive by playback phase. Guest actions remain requester-only; Admin actions use the Admin session.
+- Queue page now requires the Admin PIN only (no username). Its authenticated session is tab-scoped, has no inactivity timeout while the page remains open, and is cleared when the tab session ends. Queue actions are authorized by the backend using the resulting Admin session token.
+- Moved Autoplay, Event Mode, and order availability into Admin Settings. They remain independently controlled; no separate Pause or Skip playback buttons are exposed.
+- Event Mode remains timer-free; Admin queue Play interrupts the current song and returns the previous song to the front of the queue.
 - Missed preparation advances automatically and is recorded as Missed for previous-list recovery.
-- Removed Pause and Skip controls from the Admin playback control area.
 
 Before deployment, restore your actual Apps Script `/exec` URL in `js/config.js`. Deploy the included Code.gs as a new Apps Script Web App version. No migration or setup rerun is intended for this release.

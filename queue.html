@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090914">
-  <title>KaraLoki v1.9.8 — Страница Очередей</title>
-  <link rel="stylesheet" href="css/style.css?v=19800">
+  <title>KaraLoki v1.9.8.1 — Страница Очередей</title>
+  <link rel="stylesheet" href="css/style.css?v=19801">
 </head>
 <body>
   <div id="startup-loading" class="startup-loading" role="status" aria-live="polite">
@@ -19,19 +19,24 @@
       <div id="current-song" class="current-title">Пока ничего не играет</div>
       <div id="current-requester" class="muted">Загружаем очередь…</div>
       <div class="timer-line"><span id="playback-state" class="status-pill">Ожидание</span><span id="countdown" class="countdown">—</span></div>
-      <div class="shared-performance-actions"><button id="ready-button" type="button" class="secondary" disabled>Приготовиться</button><button id="finish-button" type="button" class="secondary" disabled>Завершить</button></div>
+      <div class="shared-performance-actions"><button id="ready-button" type="button" class="secondary hidden" disabled>Приготовиться</button><button id="finish-button" type="button" class="secondary hidden" disabled>Завершить</button></div>
     </div>
   </header>
   <main class="page queue-only-page">
-    <section class="panel">
-      <div class="section-heading"><h2>Трэклист</h2><span id="queue-count" class="count-pill">0 песен</span></div>
+    <section class="panel" id="queue-login-panel">
+      <h2>Вход в очередь</h2><p class="small muted">Введите PIN-код ведущего.</p>
+      <form id="queue-login-form"><label for="queue-pin-input">PIN-код (4 цифры)<input id="queue-pin-input" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="current-password" placeholder="••••" required></label>
+      <button class="primary" id="queue-login-button" type="submit">Войти</button><p id="queue-login-message" class="message" aria-live="polite"></p></form>
+    </section>
+    <section class="panel hidden" id="queue-content">
+      <div class="section-heading"><h2>Трэклист</h2><div class="guest-heading-actions"><span id="queue-count" class="count-pill">0 песен</span><button id="queue-logout" class="quiet compact" type="button">Выйти</button></div></div>
       <ol id="queue-list" class="queue-list"><li class="empty">Загружаем очередь…</li></ol>
       <p id="queue-error" class="message hidden" role="status" aria-live="polite"></p>
     </section>
     <footer class="footer footer-nav muted"><a href="index.html">Публичная панель</a><span aria-current="page">Страница Очередей</span><a href="admin.html">Панель ведущего</a></footer>
   </main>
-  <script src="js/config.js?v=19800"></script>
-  <script src="js/state-sync.js?v=19800"></script>
-  <script src="js/queue.js?v=19800"></script>
+  <script src="js/config.js?v=19801"></script>
+  <script src="js/state-sync.js?v=19801"></script>
+  <script src="js/queue.js?v=19801"></script>
 </body>
 </html>
