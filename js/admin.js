@@ -444,8 +444,11 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
       await api(action,{...params});
       const success=action==="play"&&params.source==="history"?"Песня добавлена следующей после текущей.":(successText[action]||"Изменения сохранены.");
       message(target,success);
-      // Do not keep controls locked while the independent state snapshot is loading.
-      refresh(true);return true;
+      // Settings are committed as one operation; clear the draft lock before
+      // applying the authoritative server snapshot, and await that refresh.
+      if(action==="saveSettings")settingsDirty=false;
+      await refresh(true);
+      return true;
     }catch(e){message(target,e.message,true);return false;}
     finally{busy=false;}
   }
@@ -518,7 +521,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
     const cooldown=clockToSeconds($("cooldown-setting").value,0,7200);if(cooldown===null){message("settings-message","Введите задержку в формате М:СС (например, 15:00). Допустимо от 0:00 до 120:00.",true);return;}
     const params={autoplay:String($("autoplay-setting").checked),eventMode:String($("event-mode-setting").checked),ordersEnabled:String($("orders-enabled-setting").checked),songSeconds:String(seconds),cooldownSeconds:String(cooldown)};
     const saved=await adminAction("saveSettings",params);
-    if(saved){settingsDirty=false;await refresh(true);}else{
+    if(saved){settingsDirty=false;}else{
       const settings=lastState?.settings||{};$("autoplay-setting").checked=settings.autoplay!==false;$("event-mode-setting").checked=!!lastState?.eventMode;$("orders-enabled-setting").checked=settings.ordersEnabled!==false;$("song-duration-setting").value=secondsToClock(settings.songSeconds||300);$("cooldown-setting").value=secondsToClock(settings.cooldownSeconds??900);settingsDirty=false;
     }
   });

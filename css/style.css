@@ -794,3 +794,83 @@ body{
   .request-meta-row .performer-option{width:88px;min-width:88px}
   .footer-nav{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;font-size:.78rem}
 }
+
+
+/* v1.9.8.5 — shared sizing system across Guest, Public Queue, and Admin */
+:root{
+  --kl-content-width:820px;
+  --kl-page-gap:16px;
+  --kl-panel-padding:18px;
+  --kl-panel-radius:16px;
+  --kl-heading-size:1.12rem;
+  --kl-heading-gap:12px;
+  --kl-field-gap:8px;
+  --kl-control-height:44px;
+  --kl-entry-padding:12px;
+  --kl-entry-radius:11px;
+  --kl-section-gap:16px;
+}
+.page{
+  width:min(var(--kl-content-width),calc(100% - 28px));
+  gap:var(--kl-page-gap);
+}
+.panel{
+  padding:var(--kl-panel-padding);
+  border-radius:var(--kl-panel-radius);
+}
+h2{font-size:var(--kl-heading-size);line-height:1.3}
+.section-heading{gap:var(--kl-heading-gap)}
+input{min-height:var(--kl-control-height)}
+button{min-height:var(--kl-control-height)}
+.queue-list,.user-list{gap:9px}
+.queue-item,.user-entry,.confirmed-entry{
+  padding:var(--kl-entry-padding);
+  border-radius:var(--kl-entry-radius);
+}
+.admin-tab-panel{gap:var(--kl-section-gap)}
+.admin-workspace{display:grid;gap:14px}
+.admin-workspace .section-heading{margin:0}
+.admin-tabs{gap:8px}
+.admin-tab{min-height:48px;padding:10px 12px;font-size:.88rem;font-weight:750}
+#settings-tab .panel{gap:var(--kl-field-gap)}
+#settings-tab .panel>label{margin:0}
+#settings-tab #save-settings-button{min-height:var(--kl-control-height)}
+.history-list .queue-item{padding:var(--kl-entry-padding)}
+.user-list .user-entry,.user-list .confirmed-entry{padding:var(--kl-entry-padding)}
+.request-panel,.admin-request-workspace{padding:var(--kl-panel-padding)}
+.request-panel form,.admin-request-workspace form{gap:13px}
+.request-panel .section-heading h2,.admin-request-workspace h2{font-size:var(--kl-heading-size)}
+/* Keep the Now Playing header geometry identical in every playback mode/page. */
+.now-playing{display:grid;grid-template-rows:auto auto auto auto 48px;align-content:start}
+.shared-performance-actions{
+  height:48px;min-height:48px;margin-top:8px;
+  display:flex;align-items:center;justify-content:center;gap:8px;
+}
+.shared-performance-actions button{min-height:40px}
+.shared-performance-actions button.hidden{display:none!important}
+/* Queue tab request card follows the same panel rhythm as the other Admin tabs. */
+#queue-tab{gap:var(--kl-section-gap)}
+#queue-tab .admin-request-workspace{margin-top:0;gap:0}
+#queue-tab .admin-request-section{border-top:0;padding-top:0;margin-top:0}
+#queue-tab .admin-request-workspace .admin-request-section{border-top:0;padding-top:0}
+#queue-tab .admin-request-workspace{padding:var(--kl-panel-padding)}
+/* Do not let Settings/History-specific layout rules change the shared panel scale. */
+#settings-tab>.panel,#history-tab>.panel,#users-tab>.panel,#queue-tab>.panel{
+  box-sizing:border-box;
+}
+@media(max-width:520px){
+  :root{
+    --kl-page-gap:12px;
+    --kl-panel-padding:15px;
+    --kl-panel-radius:13px;
+    --kl-entry-padding:10px;
+  }
+  .page{width:min(100% - 20px,var(--kl-content-width))}
+  .panel{padding:var(--kl-panel-padding);border-radius:var(--kl-panel-radius)}
+  .admin-tab-panel{gap:12px}
+  .admin-tabs{gap:6px}
+  .admin-tab{min-height:44px;padding:9px 7px;font-size:.8rem}
+  .now-playing{grid-template-rows:auto auto auto auto 48px}
+  .shared-performance-actions{height:48px;min-height:48px;margin-top:8px}
+  #queue-tab .admin-request-workspace{margin-top:0;padding:var(--kl-panel-padding)}
+}

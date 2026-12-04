@@ -1,5 +1,5 @@
 /**
- * KaraLoki v1.9.8.4 — Google Apps Script backend.
+ * KaraLoki v1.9.8.5 — Google Apps Script backend.
  * Guest identity is the approved display name (case-insensitive matching).
  * Device tracking is retired. Account attribution is recorded by immutable account IDs. Google Sheets remains the database.
  * Admin identity and PIN are stored in the private Admin sheet. Admin sessions are server-validated.
