@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const cfg=window.KARALOKI_CONFIG||{},$=id=>document.getElementById(id);
-  let refreshBusy=false,lastState=null,serverOffsetMs=0,countdownTarget=null,countdownPaused=false,zeroAdvanceBusy=false,adminToken=sessionStorage.getItem("kl_queue_admin_token")||"";
+  let refreshBusy=false,lastState=null,serverOffsetMs=0,countdownTarget=null,countdownPaused=false,zeroAdvanceBusy=false,adminToken=sessionStorage.getItem("kl_queue_admin_token")||"",previewBusy=false;
   const ADMIN_TOKEN_KEY="kl_queue_admin_token";
   function unlocked(value){$("queue-login-panel").classList.toggle("hidden",!!value);$("queue-content").classList.toggle("hidden",!value);$("startup-loading")?.classList.add("is-hidden");}
   async function digest(value){return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value)))).map(b=>b.toString(16).padStart(2,"0")).join("");}
@@ -63,6 +63,21 @@
     $("countdown").classList.toggle("paused",countdownPaused);
     renderQueue(state);$("queue-error").classList.add("hidden");$("queue-error").textContent="";
   }
+  function renderHeaderPreview(state){
+    const current=state.current,queued=(state.queue||[]).length;
+    $("current-song").textContent=current?songLabel(current):(queued?"Ожидание запуска":"Пока ничего не играет");
+    $("current-requester").textContent=current?`Заказал(а): ${current.requester||"—"}`:(queued?`Следующих песен: ${queued}`:"Очередь пуста");
+    $("playback-state").textContent=state.eventMode?"Режим мероприятия":(state.phase==="ready"?"Приготовьтесь":(state.phase==="waitingFinish"?"Ожидание завершения":(current?"Играет":(queued?"Ожидание запуска":"Ожидание"))));
+    const timed=!!current&&!state.eventMode&&!state.paused&&["ready","performance"].includes(state.phase);
+    countdownTarget=timed?(state.expiresAt?Number(state.expiresAt):Date.now()+Math.max(0,Number(state.remainingSeconds)||0)*1000):null;
+    countdownPaused=!!state.paused;serverOffsetMs=Number(state.serverNow||Date.now())-Date.now();
+    $("countdown").textContent=current?(state.phase==="waitingFinish"?"00:00":(state.remainingSeconds!==null?time(state.remainingSeconds):"—")):"—";
+    $("countdown").classList.toggle("paused",countdownPaused);
+  }
+  async function refreshPreview(){
+    if(previewBusy||adminToken)return;previewBusy=true;
+    try{const result=await api("state",{});if(result?.state)renderHeaderPreview(result.state);}catch(_){}finally{previewBusy=false;}
+  }
   async function refresh(){
     if(refreshBusy)return;refreshBusy=true;
     try{const result=await api("state",{adminToken});render(result.state);}
@@ -76,6 +91,6 @@
       if(remaining<=0&&!zeroAdvanceBusy&&lastState?.current&&!lastState.eventMode&&["ready","performance"].includes(lastState.phase)){zeroAdvanceBusy=true;api("advanceIfExpired").catch(()=>{}).finally(()=>{zeroAdvanceBusy=false;refresh();});}
     }
   },1000);
-  if(adminToken){unlocked(true);refresh();}else unlocked(false);
+  if(adminToken){unlocked(true);refresh();}else{unlocked(false);refreshPreview();window.KaraLokiStateSync?.start(refreshPreview,Math.max(5000,Number(cfg.REFRESH_MS)||5000));}
   window.KaraLokiStateSync?.start(()=>{if(adminToken)refresh();},Math.max(5000,Number(cfg.REFRESH_MS)||5000));
 })();

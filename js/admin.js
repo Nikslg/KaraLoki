@@ -1,5 +1,5 @@
 (() => {
-  // KaraLoki v1.9.8.8 — admin client.
+  // KaraLoki v1.9.8.9 — admin client.
   "use strict";
   const cfg=window.KARALOKI_CONFIG||{},$=id=>document.getElementById(id),ADMIN_TOKEN_KEY="karaloki_admin_token",ADMIN_NAME_KEY="karaloki_admin_username";
   const adminKeepKey="karaloki_admin_keep",adminStore=localStorage.getItem(adminKeepKey)==="true"?localStorage:sessionStorage;
@@ -27,6 +27,34 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
       window[callback]=data=>{if(settled){cleanup();return;}if(data&&data.ok)finish(null,data);else finish(new Error(data?.error||"Не удалось выполнить запрос."));};
       script.onerror=()=>{if(!settled){settled=true;clearTimeout(timeout);reject(new Error("Не удалось связаться с Apps Script."));cleanup();}else cleanup();};
       script.src=cfg.API_URL+(cfg.API_URL.includes("?")?"&":"?")+query.toString();document.body.appendChild(script);
+    });
+  }
+
+  function installDurationEditor(input){
+    if(!input||input.dataset.digitEditor==="1")return;input.dataset.digitEditor="1";
+    input.inputMode="numeric";input.maxLength=5;input.autocomplete="off";
+    const digits=()=>{const d=String(input.value||"03:00").replace(/\D/g,"").padStart(4,"0").slice(-4);return d.split("").map(Number);};
+    const draw=(d,pos)=>{input.value=`${d[0]}${d[1]}:${d[2]}${d[3]}`;const caret=pos>=2?pos+1:pos;input.setSelectionRange(Math.min(5,caret),Math.min(5,caret));};
+    input.addEventListener("keydown",e=>{
+      if(e.ctrlKey||e.metaKey||e.altKey||["Tab","ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
+      if(/^\d$/.test(e.key)){
+        e.preventDefault();const d=digits();let pos=input.selectionStart??0;if(pos>2)pos--;pos=Math.max(0,Math.min(3,pos));
+        const next=d.slice();next[pos]=Number(e.key);
+        if(pos===2&&next[2]*10+next[3]>59)next[2]=5;
+        if(pos===3&&next[2]*10+next[3]>59)next[3]=9;
+        draw(next,Math.min(4,pos+1));return;
+      }
+      if(e.key==="Backspace"||e.key==="Delete"){
+        e.preventDefault();let pos=input.selectionStart??0;if(pos>2)pos--;pos=Math.max(0,Math.min(3,pos));
+        const d=digits();d[pos]=0;draw(d,e.key==="Backspace"?Math.max(0,pos-1):pos);return;
+      }
+      if(e.key.length===1)e.preventDefault();
+    });
+    input.addEventListener("paste",e=>{
+      const text=(e.clipboardData||window.clipboardData)?.getData("text")||"";
+      const m=text.trim().match(/^(\d{1,3}):([0-5]\d)$/);if(!m){e.preventDefault();return;}
+      const n=Number(m[1])*60+Number(m[2]);if(n<60||n>1200){e.preventDefault();return;}
+      e.preventDefault();const mm=String(Math.floor(n/60)).padStart(2,"0"),ss=String(n%60).padStart(2,"0");input.value=`${mm}:${ss}`;
     });
   }
   function time(s){s=Math.max(0,Math.floor(Number(s)||0));return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");}
@@ -114,7 +142,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
       const icon=document.createElement("span");icon.className="queue-number";icon.textContent="◷";
       const body=document.createElement("div");body.className="queue-item-body";
       const song=document.createElement("div");song.className="queue-song";song.textContent=pendingAdminSong.artist?`${pendingAdminSong.song} — ${pendingAdminSong.artist}`:pendingAdminSong.song;
-      const requester=document.createElement("div");requester.className="queue-requester";requester.textContent=pendingAdminSong.acknowledged?`${adminUsername||"Ведущий"} · Сохранено, обновляем очередь`:`${adminUsername||"Ведущий"} · Отправляется...`;
+      const requester=document.createElement("div");requester.className="queue-requester";requester.textContent=`Заказал(а): ${adminUsername||"Ведущий"}`;
       const status=document.createElement("span");status.className="pending-song-status";status.textContent=pendingAdminSong.acknowledged?"Сохранено · синхронизируем очередь":"Ожидание подтверждения";
       body.append(song,requester,status);li.append(icon,body);appendPerformerBadge(li,pendingAdminSong);list.append(li);
     }
@@ -515,6 +543,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
   });
   
   $("clear-queue-button").addEventListener("click",()=>{if(confirm("Очистить все ожидающие песни? Ожидание затронутых гостей будет снято. История сохранится."))adminAction("clearQueue");});
+  installDurationEditor($("admin-song-duration-input"));
   $("admin-song-duration-input")?.addEventListener("blur",()=>{const input=$("admin-song-duration-input");const value=String(input.value||"").trim();if(!value)return;const seconds=clockToSeconds(value,60,1200);if(seconds!==null)input.value=secondsToClock(seconds);});
   $("admin-request-form").addEventListener("submit",async e=>{
     e.preventDefault();if(adminSongBusy||pendingAdminSong)return;
