@@ -26,5 +26,59 @@
     schedule(interval);
     return () => { stopped = true; clear(); document.removeEventListener("visibilitychange", visibilityChanged); };
   }
+  function optimisticTransition(state, action, songId) {
+    if (!state || !state.current || String(state.current.id) !== String(songId)) return null;
+    const next = { ...state, queue: [...(state.queue || [])], previous: [...(state.previous || [])] };
+    const now = Date.now() + (Number(state.serverNow || Date.now()) - Date.now());
+    if (action === "readySong") {
+      if (state.phase !== "ready" || state.eventMode) return null;
+      next.phase = "performance";
+      next.paused = false;
+      next.serverNow = now;
+      next.expiresAt = now + Math.max(60, Number(state.current.durationSeconds) || 180) * 1000;
+      next.remainingSeconds = Math.max(60, Number(state.current.durationSeconds) || 180);
+      return next;
+    }
+    if (action === "finishSong") {
+      if (!["performance", "waitingFinish"].includes(state.phase) || state.eventMode) return null;
+      next.previous.push({ ...state.current, playedAt: new Date(now).toISOString() });
+      next.previous = next.previous.slice(-2);
+      next.current = next.queue.shift() || null;
+      next.paused = false;
+      next.serverNow = now;
+      if (next.current) {
+        next.phase = "ready";
+        next.remainingSeconds = 120;
+        next.expiresAt = now + 120000;
+      } else {
+        next.phase = "idle";
+        next.remainingSeconds = 0;
+        next.expiresAt = null;
+      }
+      return next;
+    }
+    return null;
+  }
+  let channel = null;
+  try { if ("BroadcastChannel" in window) channel = new BroadcastChannel("karaloki-playback-v1"); } catch (_) {}
+  const listeners = new Set();
+  if (channel) channel.onmessage = event => { if (event.data?.type === "playback-state") listeners.forEach(fn => fn(event.data.state)); };
+  function publish(state) {
+    if (!channel || !state) return;
+    const playback = {
+      current: state.current || null,
+      queue: [...(state.queue || [])],
+      previous: [...(state.previous || [])],
+      phase: state.phase || "idle",
+      eventMode: !!state.eventMode,
+      paused: !!state.paused,
+      serverNow: Number(state.serverNow || Date.now()),
+      expiresAt: state.expiresAt == null ? null : Number(state.expiresAt),
+      remainingSeconds: state.remainingSeconds == null ? null : Number(state.remainingSeconds)
+    };
+    channel.postMessage({ type: "playback-state", state: playback });
+  }
+  function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+  window.KaraLokiPlaybackSync = Object.freeze({ optimisticTransition, publish, subscribe });
   window.KaraLokiStateSync = Object.freeze({ start });
 })();

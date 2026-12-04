@@ -1,8 +1,11 @@
-# KaraLoki v1.9.8.9
+# KaraLoki v1.9.9
 
-Deployment:
-1. Replace GitHub Pages files with the contents of this archive.
-2. Keep the existing Apps Script /exec URL in `js/config.js`.
-3. No Apps Script backend replacement or spreadsheet migration is required for this release.
+Russian-language karaoke queue application.
 
-See `CHANGELOG_v1.9.8.9.md` for the release changes.
+## Deployment
+1. Upload the contents of this folder to the GitHub Pages repository root.
+2. Confirm `js/config.js` contains the correct Google Apps Script web app URL.
+3. Deploy `google-apps-script/Code.gs` as a new Apps Script deployment version and update the deployment if required.
+4. Open Guest, Public Queue, and Admin pages and verify playback transitions.
+
+See `CHANGELOG_v1.9.9.md` for release changes and validation limits.

@@ -14,7 +14,7 @@
       const query=new URLSearchParams({action,callback,...params}),script=document.createElement("script");
       let settled=false,cleaned=false,graceTimer=null;
       const cleanup=()=>{if(cleaned)return;cleaned=true;clearTimeout(timeout);clearTimeout(graceTimer);delete window[callback];script.remove();};
-      const finish=(err,data)=>{if(settled){cleanup();return;}settled=true;clearTimeout(timeout);err?reject(err):resolve(data);if(err)graceTimer=setTimeout(cleanup,120000);else cleanup();};
+      const finish=(err,data)=>{if(settled){cleanup();return;}settled=true;clearTimeout(timeout);err?reject(err):resolve(data);cleanup();};
       const timeout=setTimeout(()=>finish(new Error("Сервер отвечает слишком долго.")),30000);
       window[callback]=data=>{if(settled){cleanup();return;}data&&data.ok?finish(null,data):finish(new Error(data?.error||"Не удалось загрузить очередь."));};
       script.onerror=()=>{if(!settled){settled=true;clearTimeout(timeout);reject(new Error("Не удалось связаться с сервером. Проверьте URL Apps Script."));cleanup();}else cleanup();};
@@ -56,7 +56,7 @@
     $("current-song").textContent=current?songLabel(current):"Пока ничего не играет";
     $("current-requester").textContent=current?`Заказал(а): ${current.requester||"—"}`:"Будьте первым, кто закажет песню";
     $("playback-state").textContent=state.eventMode?"Режим мероприятия":(state.phase==="ready"?"Приготовьтесь":(state.phase==="waitingFinish"?"Ожидание завершения":(current?"Играет":"Ожидание")));
-    const ready=$("ready-button"),finish=$("finish-button");if(ready){const visible=!!(current&&state.phase==="ready"&&!state.eventMode);ready.classList.toggle("hidden",!visible);ready.disabled=!visible;ready.onclick=()=>{if(ready.dataset.busy==="1")return;ready.dataset.busy="1";ready.disabled=true;ready.classList.add("is-action-pending");api("readySong",{adminToken,songId:current.id}).then(refresh).catch(e=>{const el=$("queue-error");el.textContent=e.message;el.classList.remove("hidden");}).finally(()=>{ready.dataset.busy="0";ready.classList.remove("is-action-pending");});};}if(finish){const visible=!!(current&&["performance","waitingFinish"].includes(state.phase)&&!state.eventMode);finish.classList.toggle("hidden",!visible);finish.disabled=!visible;finish.onclick=()=>{if(finish.dataset.busy==="1")return;finish.dataset.busy="1";finish.disabled=true;finish.classList.add("is-action-pending");api("finishSong",{adminToken,songId:current.id}).then(refresh).catch(e=>{const el=$("queue-error");el.textContent=e.message;el.classList.remove("hidden");}).finally(()=>{finish.dataset.busy="0";finish.classList.remove("is-action-pending");});};}
+    const ready=$("ready-button"),finish=$("finish-button");const runPlaybackAction=(action,button)=>{if(!button||button.dataset.busy==="1"||!lastState)return;const songId=lastState.current?.id;if(!songId)return;const optimistic=window.KaraLokiPlaybackSync?.optimisticTransition(lastState,action,songId);if(!optimistic)return;let actionError="";button.dataset.busy="1";button.disabled=true;button.classList.add("is-action-pending");render(optimistic);window.KaraLokiPlaybackSync?.publish(optimistic);api(action,{adminToken,songId}).then(refresh).catch(async e=>{const synced=await refresh();if(synced&&lastState)window.KaraLokiPlaybackSync?.publish(lastState);const moved=String(lastState?.current?.id||"")!==String(songId)||(action==="readySong"&&lastState?.phase!=="ready")||(action==="finishSong"&&! ["performance","waitingFinish"].includes(lastState?.phase));if(!synced||!moved)actionError=e.message;}).finally(()=>{button.dataset.busy="0";button.classList.remove("is-action-pending");if(lastState)render(lastState);if(actionError){const el=$("queue-error");el.textContent=actionError;el.classList.remove("hidden");}});};if(ready){const visible=!!(current&&state.phase==="ready"&&!state.eventMode);ready.classList.toggle("hidden",!visible);ready.disabled=!visible||ready.dataset.busy==="1";ready.onclick=()=>runPlaybackAction("readySong",ready);}if(finish){const visible=!!(current&&["performance","waitingFinish"].includes(state.phase)&&!state.eventMode);finish.classList.toggle("hidden",!visible);finish.disabled=!visible||finish.dataset.busy==="1";finish.onclick=()=>runPlaybackAction("finishSong",finish);}
     countdownPaused=!!state.paused;serverOffsetMs=Number(state.serverNow||Date.now())-Date.now();
     const timedPhase=["ready","performance"].includes(state.phase)&&!state.eventMode;countdownTarget=current&&!countdownPaused&&timedPhase?(state.expiresAt?Number(state.expiresAt):Date.now()+serverOffsetMs+Math.max(0,Number(state.remainingSeconds)||0)*1000):null;
     $("countdown").textContent=current&&state.phase==="waitingFinish"?"00:00":(current&&state.remainingSeconds!==null?time(state.remainingSeconds):"—");
@@ -79,9 +79,9 @@
     try{const result=await api("state",{});if(result?.state)renderHeaderPreview(result.state);}catch(_){}finally{previewBusy=false;}
   }
   async function refresh(){
-    if(refreshBusy)return;refreshBusy=true;
-    try{const result=await api("state",{adminToken});render(result.state);}
-    catch(error){$("queue-error").textContent=error.message||"Не удалось обновить очередь.";$("queue-error").classList.remove("hidden");}
+    if(refreshBusy)return false;refreshBusy=true;
+    try{const result=await api("state",{adminToken});render(result.state);return true;}
+    catch(error){$("queue-error").textContent=error.message||"Не удалось обновить очередь.";$("queue-error").classList.remove("hidden");return false;}
     finally{refreshBusy=false;}
   }
   setInterval(()=>{
@@ -91,6 +91,7 @@
       if(remaining<=0&&!zeroAdvanceBusy&&lastState?.current&&!lastState.eventMode&&["ready","performance"].includes(lastState.phase)){zeroAdvanceBusy=true;api("advanceIfExpired").catch(()=>{}).finally(()=>{zeroAdvanceBusy=false;refresh();});}
     }
   },1000);
+  window.KaraLokiPlaybackSync?.subscribe(state=>{if(state){if(adminToken)render(state);else renderHeaderPreview(state);}});
   if(adminToken){unlocked(true);refresh();}else{unlocked(false);refreshPreview();window.KaraLokiStateSync?.start(refreshPreview,Math.max(5000,Number(cfg.REFRESH_MS)||5000));}
   window.KaraLokiStateSync?.start(()=>{if(adminToken)refresh();},Math.max(5000,Number(cfg.REFRESH_MS)||5000));
 })();

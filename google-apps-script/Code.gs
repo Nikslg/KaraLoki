@@ -1,5 +1,5 @@
 /**
- * KaraLoki v1.9.8.8 — Google Apps Script backend.
+ * KaraLoki v1.9.9 — Google Apps Script backend.
  * Guest identity is the approved display name (case-insensitive matching).
  * Device tracking is retired. Account attribution is recorded by immutable account IDs. Google Sheets remains the database.
  * Admin identity and PIN are stored in the private Admin sheet. Admin sessions are server-validated.
@@ -342,8 +342,12 @@ function readySong_(p){
     if(!p.guestName||nameKey_(p.guestName)!==nameKey_(target.requester||""))throw new Error("Подтвердить готовность может только заказчик этой песни.");
     requireSession_(p.guestName,p.sessionToken);
   }else requireAdminSession_(p.adminToken);
-  if(cur&&requestedId&&cur.id!==requestedId)throw new Error("Подтверждение относится к предыдущей песне и уже не применяется.");
-  if(cur&&requestedId===cur.id&&String(pb.phase)==="performance")return{ok:true,alreadyConfirmed:true,songId:requestedId};
+  if(["Completed","Skipped","Missed","Interrupted","Replayed","Removed"].includes(String(target.status)))return{ok:true,alreadyProcessed:true,songId:requestedId};
+  if(cur&&requestedId&&cur.id!==requestedId){
+    if(["performance","waitingFinish"].includes(String(pb.phase))&&String(pb.currentSongId)===requestedId)return{ok:true,alreadyConfirmed:true,songId:requestedId};
+    throw new Error("Подтверждение относится к предыдущей песне и уже не применяется.");
+  }
+  if(cur&&requestedId===cur.id&&["performance","waitingFinish"].includes(String(pb.phase)))return{ok:true,alreadyConfirmed:true,songId:requestedId};
   if(!cur||settings.eventMode||String(pb.phase)!=="ready"|| (requestedId&&requestedId!==cur.id))throw new Error("Сейчас нет песни, ожидающей подтверждения.");
   setPlayback_({phase:"performance",phaseStartedAt:String(Date.now()),startedAt:new Date().toISOString(),paused:"false"});
   return{ok:true,songId:cur.id};

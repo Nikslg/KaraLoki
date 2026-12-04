@@ -1,5 +1,5 @@
 (() => {
-  // KaraLoki v1.9.8.9 — admin client.
+  // KaraLoki v1.9.9 — admin client.
   "use strict";
   const cfg=window.KARALOKI_CONFIG||{},$=id=>document.getElementById(id),ADMIN_TOKEN_KEY="karaloki_admin_token",ADMIN_NAME_KEY="karaloki_admin_username";
   const adminKeepKey="karaloki_admin_keep",adminStore=localStorage.getItem(adminKeepKey)==="true"?localStorage:sessionStorage;
@@ -22,7 +22,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
       const query=new URLSearchParams({action,callback,...params,...(adminToken?{adminToken}:{})}),script=document.createElement("script");
       let settled=false,cleaned=false,graceTimer=null;
       const cleanup=()=>{if(cleaned)return;cleaned=true;clearTimeout(timeout);clearTimeout(graceTimer);delete window[callback];script.remove();};
-      const finish=(err,data)=>{if(settled){cleanup();return;}settled=true;clearTimeout(timeout);err?reject(err):resolve(data);if(err){graceTimer=setTimeout(cleanup,120000);}else cleanup();};
+      const finish=(err,data)=>{if(settled){cleanup();return;}settled=true;clearTimeout(timeout);err?reject(err):resolve(data);cleanup();};
       const timeout=setTimeout(()=>finish(new Error("Сервер отвечает слишком долго. Повторите попытку.")),45000);
       window[callback]=data=>{if(settled){cleanup();return;}if(data&&data.ok)finish(null,data);else finish(new Error(data?.error||"Не удалось выполнить запрос."));};
       script.onerror=()=>{if(!settled){settled=true;clearTimeout(timeout);reject(new Error("Не удалось связаться с Apps Script."));cleanup();}else cleanup();};
@@ -490,13 +490,10 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
   $("admin-login-form").addEventListener("submit",async e=>{e.preventDefault();const username=$("admin-username").value.trim(),pin=$("admin-pin").value.trim();if(!/^\d{4}$/.test(pin)){message("login-message","PIN должен состоять ровно из четырёх цифр.",true);return;}$("login-button").disabled=true;$("login-button").classList.add("is-loading");message("login-message","");showLoading("Проверяем данные для входа…");try{if(!window.crypto?.subtle)throw new Error("Для безопасного входа нужен современный браузер с HTTPS.");const challenge=await api("adminChallenge",{username});const enc=new TextEncoder();const digest=async value=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(value)))).map(b=>b.toString(16).padStart(2,"0")).join("");const verifier=await digest(challenge.salt+":"+pin);const proof=await digest(verifier+":"+challenge.nonce);const result=await api("adminCheck",{username,nonce:challenge.nonce,proof});adminToken=result.adminToken;adminUsername=result.username;const keep=$("admin-keep-logged").checked,store=keep?localStorage:sessionStorage,other=keep?sessionStorage:localStorage;localStorage.setItem(adminKeepKey,String(keep));other.removeItem(ADMIN_TOKEN_KEY);other.removeItem(ADMIN_NAME_KEY);store.setItem(ADMIN_TOKEN_KEY,adminToken);store.setItem(ADMIN_NAME_KEY,adminUsername);hideLoading();message("login-success","Вход выполнен.");unlocked(true);$("admin-username").value="";$("admin-pin").value="";switchTab("queue-tab");$("startup-loading")?.classList.remove("is-hidden");await refresh();}catch(err){message("login-message",err.message||"Не удалось выполнить вход. Проверьте данные и попробуйте снова.",true);}finally{$("login-button").disabled=false;$("login-button").classList.remove("is-loading");hideLoading();}});
   $("lock-button").addEventListener("click",()=>{const old=adminToken;adminToken="";adminUsername="";[localStorage,sessionStorage].forEach(st=>{st.removeItem(ADMIN_TOKEN_KEY);st.removeItem(ADMIN_NAME_KEY);});if(old)api("adminLogout",{adminToken:old}).catch(()=>{});lastState=null;unlocked(false);$("admin-username").value="";$("admin-pin").value="";});
   function applyOptimisticPlayback(action,params={}){
-    if(!lastState)return;
-    const now=Date.now()+serverOffsetMs;
-    const optimistic={...lastState,settings:{...(lastState.settings||{})},previous:[...(lastState.previous||[])],queue:[...(lastState.queue||[])]};
-    if(action==="setEventMode"){
-      optimistic.eventMode=String(params.enabled)==="true";
-    }
-    lastState=optimistic;render(optimistic);
+    const songId=params.songId||lastState?.current?.id;
+    const next=window.KaraLokiPlaybackSync?.optimisticTransition(lastState,action,songId);
+    if(!next)return false;
+    lastState=next;render(next);window.KaraLokiPlaybackSync?.publish(next);return true;
   }
   async function drainPlaybackActionQueue(){
     if(playbackQueueRunning)return;
@@ -505,16 +502,24 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
     try{
       while(playbackActionQueue.length){
         const item=playbackActionQueue.shift();
-        message("control-message",pendingText[item.action]||"Сохраняем изменение…");
-        await api(item.action,{...item.params});
+        try{await api(item.action,{...item.params});}
+        catch(err){
+          // Another page may have completed this exact transition already.
+          const fresh=await api("state",{});
+          const server=fresh.state;
+          const targetId=String(item.params.songId||"");
+          const alreadyReady=item.action==="readySong"&&String(server.current?.id||"")===targetId&&["performance","waitingFinish"].includes(server.phase);
+          const alreadyFinished=item.action==="finishSong"&&String(server.current?.id||"")!==targetId&&!(server.queue||[]).some(x=>String(x.id)===targetId);
+          if(!alreadyReady&&!alreadyFinished)throw err;
+        }
       }
-      const result=await api("state",{});lastState=result.state;render(result.state);
-      message("control-message","Изменения воспроизведения сохранены.");
+      const result=await api("state",{});lastState=result.state;render(result.state);lastConfirmedPlaybackState=JSON.parse(JSON.stringify(result.state));
+      message("control-message","");
     }catch(err){
       playbackActionQueue.length=0;
-      try{const result=await api("state",{});lastState=result.state;render(result.state);}
+      try{const result=await api("state",{});lastState=result.state;render(result.state);lastConfirmedPlaybackState=JSON.parse(JSON.stringify(result.state));window.KaraLokiPlaybackSync?.publish(result.state);}
       catch(_){lastState=playbackConfirmedState;if(lastState)render(lastState);}
-      message("control-message",`${err.message} Состояние синхронизировано с сервером.`,true);
+      message("control-message",err.message||"Не удалось сохранить изменение.",true);
     }finally{
       ["admin-ready-button","admin-finish-button"].forEach(id=>{const b=$(id);if(b){b.dataset.busy="0";b.classList.remove("is-action-pending");}});
       playbackConfirmedState=null;playbackQueueRunning=false;playbackActionBusy=false;optimisticOps=Math.max(0,optimisticOps-1);
@@ -522,9 +527,14 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
   }
   function optimisticPlaybackAction(action,params={}){
     if(!lastState)return;
+    playbackActionBusy=true;
+    if(!applyOptimisticPlayback(action,params)){
+      playbackActionBusy=false;
+      const button=$(action==="readySong"?"admin-ready-button":"admin-finish-button");
+      if(button){button.dataset.busy="0";button.classList.remove("is-action-pending");}
+      refresh(true);return;
+    }
     playbackActionQueue.push({action,params});
-    applyOptimisticPlayback(action,params);
-    message("control-message","Изменение применено. Сохраняем в фоне…");
     if(!playbackQueueRunning)drainPlaybackActionQueue();
   }
   ["autoplay-setting","event-mode-setting","orders-enabled-setting","cooldown-setting"].forEach(id=>$(id).addEventListener("input",()=>{settingsDirty=true;}));
