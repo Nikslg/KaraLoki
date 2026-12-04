@@ -1,5 +1,5 @@
 (() => {
-  // KaraLoki v1.9.7 — guest client.
+  // KaraLoki v1.9.8 — guest client.
   "use strict";
   const cfg = window.KARALOKI_CONFIG || {}, $ = id => document.getElementById(id);
   const NAME_KEY = "karaloki_guest_name", SESSION_KEY="karaloki_guest_session", KEEP_KEY="karaloki_guest_keep";
@@ -47,6 +47,7 @@
     if(globalNotices.size>4){const oldest=[...globalNotices.values()].sort((x,y)=>x.created-y.created)[0];if(oldest?.timer)clearTimeout(oldest.timer);globalNotices.delete(oldest.id);}
     renderGlobalNotices();
   }
+  function clockToSeconds(value,min,max){const m=String(value||"").trim().match(/^(\d{1,2}):([0-5]\d)$/);if(!m)return null;const n=Number(m[1])*60+Number(m[2]);return n>=min&&n<=max?n:null;}
   function time(s){s=Math.max(0,Math.floor(Number(s)||0));return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");}
   function songLabel(item){return item.artist?`${item.song} — ${item.artist}`:item.song;}
   const performerSelector=$("request-performer-selector");
@@ -120,9 +121,10 @@
     lastState=state;initialLoadDone=true;if(!loginLoadingActive)$("startup-loading")?.classList.add("is-hidden");const current=state.current;
     $("current-song").textContent=current?songLabel(current):"Пока ничего не играет";
     $("current-requester").textContent=current?`Заказал(а): ${current.requester}`:"Будьте первым, кто закажет песню";
-    $("playback-state").textContent=state.paused?"Пауза":(current?"Играет":"Ожидание");
-    countdownPaused=!!state.paused;serverOffsetMs=Number(state.serverNow||Date.now())-Date.now();countdownTarget=current&&!countdownPaused&&state.expiresAt?Number(state.expiresAt):(current&&!countdownPaused?Date.now()+serverOffsetMs+Math.max(0,Number(state.remainingSeconds)||0)*1000:null);zeroRefreshRequested=false;
-    $("countdown").textContent=current?time(state.remainingSeconds):"—";$("countdown").classList.toggle("paused",countdownPaused);
+    $("playback-state").textContent=state.eventMode?"Режим мероприятия":(state.phase==="ready"?"Приготовьтесь":(state.phase==="waitingFinish"?"Ожидание завершения":(current?"Играет":"Ожидание")));
+    const isRequester=!!(current&&guestName&&normalizeName(current.requester)===normalizeName(guestName));const readyBtn=$("ready-button"),finishBtn=$("finish-button");if(readyBtn){readyBtn.disabled=!(current&&state.phase==="ready"&&isRequester&&!state.eventMode);readyBtn.onclick=()=>api("readySong",{guestName,sessionToken}).then(()=>refresh(true)).catch(e=>msg("request-message",e.message,true));}if(finishBtn){finishBtn.disabled=!(current&&["performance","waitingFinish"].includes(state.phase)&&isRequester&&!state.eventMode);finishBtn.onclick=()=>api("finishSong",{guestName,sessionToken}).then(()=>refresh(true)).catch(e=>msg("request-message",e.message,true));}
+    countdownPaused=!!state.paused;serverOffsetMs=Number(state.serverNow||Date.now())-Date.now();const timedPhase=["ready","performance"].includes(state.phase)&&!state.eventMode;countdownTarget=current&&!countdownPaused&&timedPhase?(state.expiresAt?Number(state.expiresAt):Date.now()+serverOffsetMs+Math.max(0,Number(state.remainingSeconds)||0)*1000):null;zeroRefreshRequested=false;
+    $("countdown").textContent=current&&state.remainingSeconds!==null?time(state.remainingSeconds):"—";$("countdown").classList.toggle("paused",countdownPaused);
     renderQueue(state);
     if(candidateName || !$("guest-pin-panel").classList.contains("hidden"))return;
     if(guestName&&state.guest){
@@ -329,8 +331,9 @@
   $("request-form").addEventListener("submit",async e=>{
     e.preventDefault();
     if(busy||pendingSongRequest)return;
-    const song=$("song-input").value.trim(),artist=$("artist-input").value.trim(),performerCount=selectedPerformerCount();
+    const song=$("song-input").value.trim(),artist=$("artist-input").value.trim(),performerCount=selectedPerformerCount(),durationSeconds=clockToSeconds($("song-duration-input")?.value||"03:00",60,1200);
     if(!song)return msg("request-message","Введите название песни.",true);
+    if(durationSeconds===null)return msg("request-message","Введите длительность в формате ММ:СС.",true);
     const startedAt=Date.now();
     busy=true;pendingSongRequest={song,artist,performerCount,id:"pending-"+startedAt,startedAt,requester:guestName,acknowledged:false};
     const fields=$("request-fields"),button=$("request-button");
@@ -341,7 +344,7 @@
     if(lastState)renderQueue(lastState);
     try{
       let result;
-      try{result=await api("add",{song,artist,performerCount,requester:guestName,sessionToken});}
+      try{result=await api("add",{song,artist,performerCount,durationSeconds:String(durationSeconds),requester:guestName,sessionToken});}
       catch(error){
         if(!isUncertainRequestError(error))throw error;
         msg("request-message","Проверяем, успел ли сервер сохранить заказ...");
@@ -353,7 +356,7 @@
       const confirmed=await waitForSongConfirmation(result?.songId||"",{song,artist,requester:guestName,startedAt});
       pendingSongRequest=null;
       if(lastState)renderQueue(lastState);
-      $("song-input").value="";$("artist-input").value="";
+      $("song-input").value="";$("artist-input").value="";if($("song-duration-input"))$("song-duration-input").value="03:00";
       msg("request-message",confirmed?"Песня подтверждена в очереди.":"Песня принята сервером. Обновление очереди задерживается — она появится после следующего обновления.");
       setTimeout(()=>msg("request-message",""),confirmed?3500:7000);
     }catch(err){
@@ -370,7 +373,7 @@
   if(guestName){$("guest-name-input").value=guestName;showOnly("guest-pending-panel");$("pending-name").textContent=guestName;}else showOnly("guest-login-panel");
   async function requestAdvance(){
     if(zeroRefreshRequested)return;zeroRefreshRequested=true;
-    if(!lastState?.settings?.autoplay)return;
+    if(!lastState?.settings?.autoplay&&lastState?.phase!=="ready")return;
     playbackTransitionBusy=true;
     const optimistic={...lastState,previous:[...(lastState.previous||[]),...(lastState.current?[{...lastState.current,playedAt:new Date().toISOString()}]:[])].slice(-2)};
     const next=(optimistic.queue||[])[0]||null;

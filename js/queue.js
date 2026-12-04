@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const cfg=window.KARALOKI_CONFIG||{},$=id=>document.getElementById(id);
-  let refreshBusy=false,lastState=null,serverOffsetMs=0,countdownTarget=null,countdownPaused=false;
+  let refreshBusy=false,lastState=null,serverOffsetMs=0,countdownTarget=null,countdownPaused=false,zeroAdvanceBusy=false;
   function api(action,params={}){
     if(!cfg.API_URL||cfg.API_URL.includes("PASTE_YOUR"))return Promise.reject(new Error("Сначала укажите URL Apps Script в js/config.js."));
     return new Promise((resolve,reject)=>{
@@ -48,11 +48,11 @@
     const current=state.current;
     $("current-song").textContent=current?songLabel(current):"Пока ничего не играет";
     $("current-requester").textContent=current?`Заказал(а): ${current.requester||"—"}`:"Будьте первым, кто закажет песню";
-    $("playback-state").textContent=state.paused?"Пауза":(current?"Играет":"Ожидание");
+    $("playback-state").textContent=state.eventMode?"Режим мероприятия":(state.phase==="ready"?"Приготовьтесь":(state.phase==="waitingFinish"?"Ожидание завершения":(current?"Играет":"Ожидание")));
+    const ready=$("ready-button"),finish=$("finish-button");if(ready){ready.disabled=!(current&&state.phase==="ready"&&!state.eventMode);ready.onclick=()=>api("readySong",{source:"queue"}).then(refresh).catch(e=>{const el=$("queue-error");el.textContent=e.message;el.classList.remove("hidden");});}if(finish){finish.disabled=!(current&&["performance","waitingFinish"].includes(state.phase)&&!state.eventMode);finish.onclick=()=>api("finishSong",{source:"queue"}).then(refresh).catch(e=>{const el=$("queue-error");el.textContent=e.message;el.classList.remove("hidden");});}
     countdownPaused=!!state.paused;serverOffsetMs=Number(state.serverNow||Date.now())-Date.now();
-    countdownTarget=current&&!countdownPaused&&state.expiresAt?Number(state.expiresAt):
-      (current&&!countdownPaused?Date.now()+serverOffsetMs+Math.max(0,Number(state.remainingSeconds)||0)*1000:null);
-    $("countdown").textContent=current?time(state.remainingSeconds):"—";
+    const timedPhase=["ready","performance"].includes(state.phase)&&!state.eventMode;countdownTarget=current&&!countdownPaused&&timedPhase?(state.expiresAt?Number(state.expiresAt):Date.now()+serverOffsetMs+Math.max(0,Number(state.remainingSeconds)||0)*1000):null;
+    $("countdown").textContent=current&&state.remainingSeconds!==null?time(state.remainingSeconds):"—";
     $("countdown").classList.toggle("paused",countdownPaused);
     renderQueue(state);$("queue-error").classList.add("hidden");$("queue-error").textContent="";
   }
@@ -66,6 +66,7 @@
     if(countdownTarget!==null&&!countdownPaused){
       const remaining=Math.max(0,Math.ceil((countdownTarget-(Date.now()+serverOffsetMs))/1000));
       $("countdown").textContent=time(remaining);
+      if(remaining<=0&&!zeroAdvanceBusy&&lastState?.current&&!lastState.eventMode&&["ready","performance"].includes(lastState.phase)){zeroAdvanceBusy=true;api("advanceIfExpired").catch(()=>{}).finally(()=>{zeroAdvanceBusy=false;refresh();});}
     }
   },1000);
   refresh();

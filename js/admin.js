@@ -1,5 +1,5 @@
 (() => {
-  // KaraLoki v1.9.7 — admin client.
+  // KaraLoki v1.9.8 — admin client.
   "use strict";
   const cfg=window.KARALOKI_CONFIG||{},$=id=>document.getElementById(id),ADMIN_TOKEN_KEY="karaloki_admin_token",ADMIN_NAME_KEY="karaloki_admin_username";
   const adminKeepKey="karaloki_admin_keep",adminStore=localStorage.getItem(adminKeepKey)==="true"?localStorage:sessionStorage;
@@ -90,6 +90,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
       body.append(song,requester);
       if(kind==="current"){const marker=document.createElement("span");marker.className="current-queue-marker";marker.textContent="СЕЙЧАС ИГРАЕТ";body.prepend(marker);}
       li.append(num,body);appendPerformerBadge(li,item);
+      if(kind==="previous"){const actions=document.createElement("div");actions.className="queue-actions";actions.append(makeButton("↶","Вернуть эту песню в текущую",()=>optimisticPlaybackAction("backwardPlay",{songId:item.id})));li.append(actions);}
       if(kind==="upcoming"){
         const actions=document.createElement("div");actions.className="queue-actions";
         const play=makeButton("▶","Воспроизвести сейчас",()=>playLocked(item,"queue",play));actions.append(play);
@@ -314,18 +315,19 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
   function renderPlayback(state){
     const c=state.current;
     $("current-song").textContent=c?label(c):"Пока ничего не играет";$("current-requester").textContent=c?`Заказал(а): ${c.requester||"—"}`:"Нет активного заказа";
-    $("playback-state").textContent=state.paused?"Пауза":(c?"Играет":"Ожидание");countdownPaused=!!state.paused;serverOffsetMs=Number(state.serverNow||Date.now())-Date.now();
-    countdownTarget=c&&!countdownPaused&&state.expiresAt?Number(state.expiresAt):(c&&!countdownPaused?Date.now()+serverOffsetMs+Math.max(0,Number(state.remainingSeconds)||0)*1000:null);
-    $("countdown").textContent=c?time(state.remainingSeconds):"—";$("countdown").classList.toggle("paused",countdownPaused);
+    $("playback-state").textContent=state.eventMode?"Режим мероприятия":(state.phase==="ready"?"Приготовьтесь":(state.phase==="waitingFinish"?"Ожидание завершения":(c?"Играет":"Ожидание")));countdownPaused=!!state.paused;serverOffsetMs=Number(state.serverNow||Date.now())-Date.now();
+    const timedPhase=["ready","performance"].includes(state.phase)&&!state.eventMode;countdownTarget=c&&!countdownPaused&&timedPhase?(state.expiresAt?Number(state.expiresAt):Date.now()+serverOffsetMs+Math.max(0,Number(state.remainingSeconds)||0)*1000):null;
+    $("countdown").textContent=c&&state.remainingSeconds!==null?time(state.remainingSeconds):"—";$("countdown").classList.toggle("paused",countdownPaused);
   }
   function render(state){
     lastState=state;if(!playbackActionBusy)lastConfirmedPlaybackState=JSON.parse(JSON.stringify(state));
     $("startup-loading")?.classList.add("is-hidden");
     renderPlayback(state);
-    $("pause-button").textContent=state.paused?"▶ Продолжить":"Ⅱ Пауза";
+    
     renderCombinedQueue(state);renderSongList("history-list",state.history||[],"history");
-    const settings=state.settings||{};$("autoplay-setting").checked=settings.autoplay!==false;if(document.activeElement!==$("song-duration-setting"))$("song-duration-setting").value=secondsToClock(settings.songSeconds||300);if(document.activeElement!==$("cooldown-setting"))$("cooldown-setting").value=secondsToClock(settings.cooldownSeconds??900);
-    $("event-mode-button").textContent=state.eventMode?"Включить заказы":"Выключить заказы";$("event-mode-button").classList.remove("danger");$("event-mode-button").setAttribute("aria-pressed",String(!state.eventMode));
+    const settings=state.settings||{};if($("autoplay-toggle")){$("autoplay-toggle").textContent=settings.autoplay!==false?"Автоплей: ВКЛ":"Автоплей: ВЫКЛ";$ ("autoplay-toggle").setAttribute("aria-pressed",String(settings.autoplay!==false));}if(document.activeElement!==$("song-duration-setting"))$("song-duration-setting").value=secondsToClock(settings.songSeconds||300);if(document.activeElement!==$("cooldown-setting"))$("cooldown-setting").value=secondsToClock(settings.cooldownSeconds??900);
+    $("event-mode-button").textContent=state.eventMode?"Режим мероприятия: ВКЛ":"Режим мероприятия: ВЫКЛ";$("event-mode-button").classList.remove("danger");$("event-mode-button").setAttribute("aria-pressed",String(!!state.eventMode));if($("orders-enabled-setting"))$("orders-enabled-setting").checked=settings.ordersEnabled!==false;
+    if($("admin-ready-button")){$("admin-ready-button").disabled=!(state.current&&state.phase==="ready"&&!state.eventMode);$("admin-ready-button").onclick=()=>optimisticPlaybackAction("readySong");}if($("admin-finish-button")){$("admin-finish-button").disabled=!(state.current&&["performance","waitingFinish"].includes(state.phase)&&!state.eventMode);$("admin-finish-button").onclick=()=>optimisticPlaybackAction("finishSong");}
     $("queue-count").textContent=`${(state.queue||[]).length} песен`;$("shuffle-button").disabled=Math.max(0,(state.queue||[]).length-3)<2;$("history-count").textContent=String((state.history||[]).length);renderUsers(state.users||[]);
   }
   async function refresh(force=false){
@@ -439,7 +441,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
       // Do not keep controls locked while the independent state snapshot is loading.
       refresh(true);
     }catch(e){message(target,e.message,true);}
-    finally{busy=false;if(lastState){$("pause-button").textContent=lastState.paused?"▶ Продолжить":"Ⅱ Пауза";}}
+    finally{busy=false;}
   }
   async function queueAction(action,songId){if(action==="remove"&&!confirm("Удалить эту песню из очереди? Ожидание заказчика будет снято."))return;await adminAction(action,{songId});}
   function switchTab(tabId){document.querySelectorAll(".admin-tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===tabId));document.querySelectorAll(".admin-tab-panel").forEach(p=>p.classList.toggle("hidden",p.id!==tabId));}
@@ -500,17 +502,18 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
     if(!playbackQueueRunning)drainPlaybackActionQueue();
   }
   $("event-mode-button").addEventListener("click",()=>optimisticPlaybackAction("setEventMode",{enabled:String(!lastState?.eventMode)}));
+  $("autoplay-toggle").addEventListener("click",()=>adminAction("saveSettings",{autoplay:String(!(lastState?.settings?.autoplay!==false)),songSeconds:String(lastState?.settings?.songSeconds||300),cooldownSeconds:String(lastState?.settings?.cooldownSeconds??900)}));
+  $("orders-enabled-setting").addEventListener("change",e=>adminAction("setOrdersEnabled",{enabled:String(e.target.checked)}));
   $("shuffle-button").addEventListener("click",()=>{const n=Math.max(0,(lastState?.queue||[]).length-3);if(n<2)return;if(confirm(`Перемешать ${n} песен после первых трёх?`))adminAction("shuffle");});
   $("clear-history-button").addEventListener("click",()=>{if(confirm("Отметить все записи истории как очищенные? Данные останутся в Google Sheets."))adminAction("clearHistory");});
   function secondsToClock(value){const n=Math.max(0,Number(value)||0);return `${Math.floor(n/60)}:${String(n%60).padStart(2,"0")}`;}
   function clockToSeconds(value,min,max){const m=String(value||"").trim().match(/^(\d{1,3}):([0-5]\d)$/);if(!m)return null;const n=Number(m[1])*60+Number(m[2]);return n>=min&&n<=max?n:null;}
-  $("save-settings-button").addEventListener("click",()=>{const seconds=clockToSeconds($("song-duration-setting").value,60,1800);if(seconds===null){message("settings-message","Введите длительность в формате М:СС (например, 5:00). Допустимо от 1:00 до 30:00.",true);return;}const cooldown=clockToSeconds($("cooldown-setting").value,0,7200);if(cooldown===null){message("settings-message","Введите задержку в формате М:СС (например, 15:00). Допустимо от 0:00 до 120:00.",true);return;}adminAction("saveSettings",{autoplay:String($("autoplay-setting").checked),songSeconds:String(seconds),cooldownSeconds:String(cooldown)});});
-  $("skip-button").addEventListener("click",()=>optimisticPlaybackAction("skip"));
-  $("pause-button").addEventListener("click",()=>optimisticPlaybackAction(lastState?.paused?"resume":"pause"));
+  $("save-settings-button").addEventListener("click",()=>{const seconds=clockToSeconds($("song-duration-setting").value,60,1200);if(seconds===null){message("settings-message","Введите длительность в формате М:СС (например, 5:00). Допустимо от 1:00 до 20:00.",true);return;}const cooldown=clockToSeconds($("cooldown-setting").value,0,7200);if(cooldown===null){message("settings-message","Введите задержку в формате М:СС (например, 15:00). Допустимо от 0:00 до 120:00.",true);return;}adminAction("saveSettings",{autoplay:String(lastState?.settings?.autoplay!==false),songSeconds:String(seconds),cooldownSeconds:String(cooldown)});});
+  
   $("clear-queue-button").addEventListener("click",()=>{if(confirm("Очистить все ожидающие песни? Ожидание затронутых гостей будет снято. История сохранится."))adminAction("clearQueue");});
   $("admin-request-form").addEventListener("submit",async e=>{
     e.preventDefault();if(adminSongBusy||pendingAdminSong)return;
-    const song=$("admin-song-input").value.trim(),artist=$("admin-artist-input").value.trim(),performerCount=selectedPerformerCount();if(!song)return;
+    const song=$("admin-song-input").value.trim(),artist=$("admin-artist-input").value.trim(),performerCount=selectedPerformerCount(),durationSeconds=clockToSeconds($("admin-song-duration-input")?.value||"03:00",60,1200);if(!song)return;if(durationSeconds===null){message("admin-request-message","Введите длительность в формате ММ:СС.",true);return;}
     const startedAt=Date.now();
     adminSongBusy=true;pendingAdminSong={song,artist,performerCount,id:"admin-pending-"+startedAt,startedAt,requester:adminUsername,acknowledged:false};
     const fields=$("admin-request-fields"),button=$("admin-request-button");
@@ -521,7 +524,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
     if(lastState)renderCombinedQueue(lastState);
     try{
       let result;
-      try{result=await api("add",{song,artist,performerCount,requester:adminUsername,adminToken});}
+      try{result=await api("add",{song,artist,performerCount,durationSeconds:String(durationSeconds),requester:adminUsername,adminToken});}
       catch(error){
         if(!isUncertainRequestError(error))throw error;
         message("admin-request-message","Проверяем, успел ли сервер сохранить заказ...");
@@ -551,7 +554,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
   unlocked(!!adminToken);switchTab("queue-tab");
   if(adminToken){const overlay=$("startup-loading");overlay?.classList.remove("is-hidden");const loadingText=overlay?.querySelector(".loading-text");if(loadingText)loadingText.textContent="Загружаем данные панели…";}
   async function requestAdvance(){
-    if(zeroAdvanceBusy||!lastState?.settings?.autoplay)return;zeroAdvanceBusy=true;
+    if(zeroAdvanceBusy||lastState?.eventMode||!( ["ready","performance"].includes(lastState?.phase))||(!lastState?.settings?.autoplay&&lastState?.phase!=="ready"))return;zeroAdvanceBusy=true;
     optimisticOps++;
     const optimistic={...lastState,previous:[...(lastState.previous||[]),...(lastState.current?[{...lastState.current,playedAt:new Date().toISOString()}]:[])].slice(-2)};
     const next=(optimistic.queue||[])[0]||null;

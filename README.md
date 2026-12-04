@@ -1,4 +1,4 @@
-# KaraLoki v1.9.7
+# KaraLoki v1.9.8
 
 
 KaraLoki karaoke queue. The Public Queue and Admin interface remain hosted on GitHub Pages. Google Apps Script remains the backend and Google Sheets remains the database.
@@ -63,7 +63,7 @@ KaraLoki karaoke queue. The Public Queue and Admin interface remain hosted on Gi
 ## Deployment (backup first)
 1. Make a copy of your existing Google spreadsheet and Apps Script project.
 2. In Apps Script, replace the existing `Code.gs` with `google-apps-script/Code.gs` from this archive and save.
-3. Run `initializeAdminSheet()` once from the Apps Script editor and authorize it. It creates the `Admin` and `AdminSessions` tabs only if they are missing. It does not run the legacy migration routine.
+3. No setup or migration function needs to be run for v1.9.8. The v1.9.6 migration marker and existing sheets are preserved.
 4. Open the `Admin` tab. Replace `CHANGE_ME` with your chosen Admin username and `0000` with your chosen four-digit PIN. Leave `enabled` as `true`. Do this before exposing the updated deployment.
 5. Deploy a new version of the existing Apps Script web app. Keep the same deployment URL if you update the existing deployment.
 6. Check `js/config.js` and make sure `API_URL` contains your Apps Script `/exec` URL. The archive retains the original placeholder if the uploaded source did not contain your live URL.
@@ -76,8 +76,8 @@ In the private `Admin` sheet, replace the `pin` cell with exactly four digits. O
 ## Important migration safety
 - **Do not run `setupKaraLoki()` for this update.** The legacy setup function performs unrelated migrations.
 - Do not delete or rename existing `Queue`, `Playback`, `History`, `Users`, `Sessions`, `SessionTransfers`, or `Settings` tabs.
-- The initializer is additive. Still, take a spreadsheet backup before deployment.
-- Device tracking was retired in v1.9.6; the legacy `Devices` sheet is removed by the one-time migration. The `Добавить аккаунт` control and its sponsored-registration workflow are removed in v1.9.7.
+- Take a spreadsheet backup before deployment. No migration is required for v1.9.8.
+- Device tracking was retired in v1.9.6; the legacy `Devices` sheet is removed by the one-time migration. The `Добавить аккаунт` control and its sponsored-registration workflow were removed in v1.9.7.
 
 ## Validation
 JavaScript and Apps Script syntax checks were run on the packaged source. This is not a live integration test: the actual spreadsheet, Apps Script deployment permissions, and GitHub Pages configuration must be verified in your environment.
@@ -243,3 +243,16 @@ This release includes an Apps Script optimization in `google-apps-script/Code.gs
 - `setupKaraLoki()` applies a guarded one-time migration: adds account/session columns and `AccountLinks`, assigns account IDs, preserves existing session tokens, clears cooldown fields and History rows, removes legacy device metadata and sets the migration marker. Re-running it does not repeat the destructive cleanup.
 
 **Deployment and migration:** Upload the frontend files, replace `Code.gs`, and deploy a new Apps Script Web App version. Preserve your actual `/exec` URL in `js/config.js`. Then run `setupKaraLoki()` once from the Apps Script editor. It will preserve Users/PINs/statuses and Queue, while clearing History/cooldowns and retiring device records. Do not manually delete columns or sheets before running it.
+
+
+## v1.9.8 — two-stage performance flow
+
+- Added per-song duration input (default 03:00; accepted range 01:00–20:00).
+- Added fixed two-minute preparation and requested-duration performance phases.
+- Added shared Queue-page readiness/completion actions and requester-only guest actions.
+- Added Admin readiness/completion controls, Autoplay toggle, and separate order-availability setting.
+- Added timer-free Event Mode; Admin queue Play interrupts the current song and returns it to the front of the queue.
+- Missed preparation advances automatically and is recorded as Missed for previous-list recovery.
+- Removed Pause and Skip controls from the Admin playback control area.
+
+Before deployment, restore your actual Apps Script `/exec` URL in `js/config.js`. Deploy the included Code.gs as a new Apps Script Web App version. No migration or setup rerun is intended for this release.
