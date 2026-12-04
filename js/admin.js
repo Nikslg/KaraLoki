@@ -1,5 +1,5 @@
 (() => {
-  // KaraLoki v1.9.9 — admin client.
+  // KaraLoki v1.9.9.1 — admin client.
   "use strict";
   const cfg=window.KARALOKI_CONFIG||{},$=id=>document.getElementById(id),ADMIN_TOKEN_KEY="karaloki_admin_token",ADMIN_NAME_KEY="karaloki_admin_username";
   const adminKeepKey="karaloki_admin_keep",adminStore=localStorage.getItem(adminKeepKey)==="true"?localStorage:sessionStorage;
@@ -56,6 +56,34 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
       const n=Number(m[1])*60+Number(m[2]);if(n<60||n>1200){e.preventDefault();return;}
       e.preventDefault();const mm=String(Math.floor(n/60)).padStart(2,"0"),ss=String(n%60).padStart(2,"0");input.value=`${mm}:${ss}`;
     });
+  }
+  function installCooldownEditor(input){
+    if(!input||input.dataset.cooldownDigitEditor==="1")return;input.dataset.cooldownDigitEditor="1";
+    input.inputMode="numeric";input.maxLength=6;input.autocomplete="off";
+    const parse=()=>{const m=String(input.value||"15:00").match(/^(\d{1,3}):([0-5]\d)$/);return m?{minutes:m[1],seconds:m[2]}:{minutes:"15",seconds:"00"};};
+    const draw=(minutes,seconds,segment,index)=>{minutes=String(Math.max(0,Math.min(120,Number(minutes)||0)));seconds=String(Math.max(0,Math.min(59,Number(seconds)||0))).padStart(2,"0");input.value=minutes+":"+seconds;const caret=segment==="m"?Math.min(minutes.length,index):minutes.length+1+Math.min(1,index);input.setSelectionRange(caret,caret);};
+    const position=()=>{const m=parse(),colon=m.minutes.length,start=input.selectionStart??0;return start<colon?{segment:"m",index:Math.min(m.minutes.length-1,Math.max(0,start))}:{segment:"s",index:Math.max(0,Math.min(1,start-colon-1))};};
+    input.addEventListener("keydown",e=>{
+      if(e.ctrlKey||e.metaKey||e.altKey||["Tab","ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
+      if(/^\d$/.test(e.key)){
+        e.preventDefault();const m=parse(),pos=position();let minutes=m.minutes.split(""),seconds=m.seconds.split("");
+        if(pos.segment==="m"){
+          minutes[pos.index]=e.key;let n=Number(minutes.join(""));if(n>120){minutes=String(120).split("");}
+          const next=pos.index+1;if(next<minutes.length)draw(minutes.join(""),seconds.join(""),"m",next);else draw(minutes.join(""),seconds.join(""),"s",0);
+        }else{
+          seconds[pos.index]=e.key;let n=Number(seconds.join(""));if(n>59)seconds[pos.index]=pos.index===0?"5":"9";
+          if(pos.index===0)draw(minutes.join(""),seconds.join(""),"s",1);else draw(minutes.join(""),seconds.join(""),"s",1);
+        }return;
+      }
+      if(e.key==="Backspace"||e.key==="Delete"){
+        e.preventDefault();const m=parse(),pos=position();let minutes=m.minutes.split(""),seconds=m.seconds.split("");
+        if(pos.segment==="m"){minutes[pos.index]="0";draw(minutes.join(""),seconds.join(""),"m",e.key==="Backspace"?Math.max(0,pos.index-1):pos.index);}
+        else{seconds[pos.index]="0";draw(minutes.join(""),seconds.join(""),"s",e.key==="Backspace"?Math.max(0,pos.index-1):pos.index);}
+        return;
+      }
+      if(e.key.length===1)e.preventDefault();
+    });
+    input.addEventListener("paste",e=>{const value=(e.clipboardData||window.clipboardData)?.getData("text")||"";const m=value.trim().match(/^(\d{1,3}):([0-5]\d)$/);if(!m||Number(m[1])>120){e.preventDefault();return;}e.preventDefault();input.value=Number(m[1])+":"+m[2];});
   }
   function time(s){s=Math.max(0,Math.floor(Number(s)||0));return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");}
   function label(item){return item.artist?`${item.song} — ${item.artist}`:item.song;}
@@ -364,7 +392,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
       
       if(document.activeElement!==$("cooldown-setting"))$("cooldown-setting").value=secondsToClock(settings.cooldownSeconds??900);
     }
-    if($("admin-ready-button")){const visible=!!(state.current&&state.phase==="ready"&&!state.eventMode);$("admin-ready-button").classList.toggle("hidden",!visible);$("admin-ready-button").disabled=!visible;$("admin-ready-button").onclick=()=>{if($("admin-ready-button").dataset.busy==="1")return;$("admin-ready-button").dataset.busy="1";$("admin-ready-button").disabled=true;$("admin-ready-button").classList.add("is-action-pending");optimisticPlaybackAction("readySong",{songId:state.current.id});};}if($("admin-finish-button")){const visible=!!(state.current&&["performance","waitingFinish"].includes(state.phase)&&!state.eventMode);$("admin-finish-button").classList.toggle("hidden",!visible);$("admin-finish-button").disabled=!visible;$("admin-finish-button").onclick=()=>{if($("admin-finish-button").dataset.busy==="1")return;$("admin-finish-button").dataset.busy="1";$("admin-finish-button").disabled=true;$("admin-finish-button").classList.add("is-action-pending");optimisticPlaybackAction("finishSong",{songId:state.current.id});};}
+    if($("admin-ready-button")){const visible=!!(state.current&&state.phase==="ready"&&!state.eventMode);$("admin-ready-button").classList.toggle("hidden",!visible);$("admin-ready-button").disabled=!visible||!!state._playbackPending;$("admin-ready-button").onclick=()=>{if($("admin-ready-button").dataset.busy==="1")return;$("admin-ready-button").dataset.busy="1";$("admin-ready-button").disabled=true;$("admin-ready-button").classList.add("is-action-pending");optimisticPlaybackAction("readySong",{songId:state.current.id});};}if($("admin-finish-button")){const visible=!!(state.current&&["performance","waitingFinish"].includes(state.phase)&&!state.eventMode);$("admin-finish-button").classList.toggle("hidden",!visible);$("admin-finish-button").disabled=!visible||!!state._playbackPending;$("admin-finish-button").onclick=()=>{if($("admin-finish-button").dataset.busy==="1")return;$("admin-finish-button").dataset.busy="1";$("admin-finish-button").disabled=true;$("admin-finish-button").classList.add("is-action-pending");optimisticPlaybackAction("finishSong",{songId:state.current.id});};}
     $("queue-count").textContent=`${(state.queue||[]).length} песен`;$("shuffle-button").disabled=Math.max(0,(state.queue||[]).length-3)<2;$("history-count").textContent=String((state.history||[]).length);renderUsers(state.users||[]);
   }
   async function refresh(force=false){
@@ -493,7 +521,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
     const songId=params.songId||lastState?.current?.id;
     const next=window.KaraLokiPlaybackSync?.optimisticTransition(lastState,action,songId);
     if(!next)return false;
-    lastState=next;render(next);window.KaraLokiPlaybackSync?.publish(next);return true;
+    lastState=next;render(next);window.KaraLokiPlaybackSync?.publish(next,true);return true;
   }
   async function drainPlaybackActionQueue(){
     if(playbackQueueRunning)return;
@@ -537,6 +565,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
     playbackActionQueue.push({action,params});
     if(!playbackQueueRunning)drainPlaybackActionQueue();
   }
+  installCooldownEditor($("cooldown-setting"));
   ["autoplay-setting","event-mode-setting","orders-enabled-setting","cooldown-setting"].forEach(id=>$(id).addEventListener("input",()=>{settingsDirty=true;}));
   ["autoplay-setting","event-mode-setting","orders-enabled-setting"].forEach(id=>$(id).addEventListener("change",()=>{settingsDirty=true;}));
   $("shuffle-button").addEventListener("click",()=>{const n=Math.max(0,(lastState?.queue||[]).length-3);if(n<2)return;if(confirm(`Перемешать ${n} песен после первых трёх?`))adminAction("shuffle");});
@@ -610,5 +639,6 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
   document.querySelectorAll('a[href="index.html"]') .forEach(a=>a.addEventListener("click",e=>{e.preventDefault();const href=a.href,overlay=$("startup-loading");if(overlay){overlay.classList.remove("is-hidden");const t=overlay.querySelector(".loading-text");if(t)t.textContent="Возвращаемся к публичной очереди…";}setTimeout(()=>{window.location.href=href;},120);}));
   window.addEventListener("beforeunload",event=>{if(userActionQueueRunning||userActionQueue.length){event.preventDefault();event.returnValue="";}});
   refresh();
+  window.KaraLokiPlaybackSync?.subscribe(syncState=>{if(!syncState||!adminToken)return;if(syncState._playbackPending){if(lastState&&!playbackActionBusy)render({...lastState,...syncState});}else refresh(true);});
   window.KaraLokiStateSync?.start(refresh,Math.max(5000,Number(cfg.REFRESH_MS)||5000));
 })();

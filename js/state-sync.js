@@ -63,7 +63,7 @@
   try { if ("BroadcastChannel" in window) channel = new BroadcastChannel("karaloki-playback-v1"); } catch (_) {}
   const listeners = new Set();
   if (channel) channel.onmessage = event => { if (event.data?.type === "playback-state") listeners.forEach(fn => fn(event.data.state)); };
-  function publish(state) {
+  function publish(state, pending = false) {
     if (!channel || !state) return;
     const playback = {
       current: state.current || null,
@@ -74,7 +74,8 @@
       paused: !!state.paused,
       serverNow: Number(state.serverNow || Date.now()),
       expiresAt: state.expiresAt == null ? null : Number(state.expiresAt),
-      remainingSeconds: state.remainingSeconds == null ? null : Number(state.remainingSeconds)
+      remainingSeconds: state.remainingSeconds == null ? null : Number(state.remainingSeconds),
+      _playbackPending: !!pending
     };
     channel.postMessage({ type: "playback-state", state: playback });
   }

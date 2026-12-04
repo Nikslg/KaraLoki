@@ -916,3 +916,18 @@ html:has(.admin-page){scrollbar-gutter:stable}
 .queue-item-body .queue-requester{display:block;margin-top:2px}
 
 .queue-item-body .pending-song-status{display:block;margin-top:3px}
+
+
+/* v1.9.9.1: align Admin request duration field with Guest form */
+.admin-request-section .request-meta-row{grid-template-columns:minmax(0,1fr) minmax(110px,1fr)!important;}
+.admin-request-section .request-meta-row>label{justify-self:start;width:100%;max-width:180px;}
+.admin-request-section .request-meta-row>label input{width:120px;max-width:100%;}
+@media(max-width:520px){
+  .admin-request-section .request-meta-row{grid-template-columns:minmax(0,1fr)!important;gap:12px;}
+  .admin-request-section .request-meta-row>label{max-width:none;width:100%;}
+  .admin-request-section .request-meta-row>label input{width:100%;max-width:none;}
+}
+
+/* v1.9.9.1: equal-size mobile footer navigation targets */
+.footer-nav{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;align-items:stretch!important;gap:6px!important;}
+.footer-nav a,.footer-nav span[aria-current="page"]{box-sizing:border-box!important;width:100%!important;min-width:0!important;min-height:40px!important;display:flex!important;align-items:center!important;justify-content:center!important;text-align:center!important;white-space:normal!important;padding:7px 6px!important;line-height:1.2!important;}
