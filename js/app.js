@@ -50,6 +50,7 @@
   function clockToSeconds(value,min,max){const m=String(value||"").trim().match(/^(\d{1,2}):([0-5]\d)$/);if(!m)return null;const n=Number(m[1])*60+Number(m[2]);return n>=min&&n<=max?n:null;}
   function time(s){s=Math.max(0,Math.floor(Number(s)||0));return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");}
   function songLabel(item){return item.artist?`${item.song} — ${item.artist}`:item.song;}
+  function durationLabel(item){const n=Math.max(0,Number(item?.durationSeconds)||0);return n?`${String(Math.floor(n/60)).padStart(2,"0")}:${String(n%60).padStart(2,"0")}`:"";}
   const performerSelector=$("request-performer-selector");
   function selectedPerformerCount(){return performerSelector?.querySelector('[aria-pressed="true"]')?.dataset.performerCount||"Любое";}
   function setPerformerSelectorDisabled(disabled){performerSelector?.querySelectorAll("button").forEach(button=>button.disabled=!!disabled);}
@@ -103,8 +104,9 @@
       const body=document.createElement("div");body.className="queue-item-body";
       const song=document.createElement("div");song.className="queue-song";song.textContent=songLabel(item);
       const requester=document.createElement("div");requester.className="queue-requester";requester.textContent=`Заказал(а): ${item.requester||"—"}`;
-      if(kind==="current"){const marker=document.createElement("span");marker.className="current-queue-marker";marker.textContent="СЕЙЧАС ИГРАЕТ";body.append(marker,song,requester);}
-      else body.append(song,requester);
+      const duration=document.createElement("span");duration.className="song-duration";duration.textContent=durationLabel(item);
+      if(kind==="current"){const marker=document.createElement("span");marker.className="current-queue-marker";marker.textContent="СЕЙЧАС ИГРАЕТ";body.append(marker,song,requester,duration);}
+      else body.append(song,requester,duration);
       li.append(num,body);appendPerformerBadge(li,item);list.appendChild(li);
     });
     if(showPendingTemplate){
@@ -114,7 +116,8 @@
       const song=document.createElement("div");song.className="queue-song";song.textContent=pendingSongRequest.artist?`${pendingSongRequest.song} — ${pendingSongRequest.artist}`:pendingSongRequest.song;
       const requester=document.createElement("div");requester.className="queue-requester";requester.textContent=pendingSongRequest.acknowledged?"Ваш заказ · Сохранено, обновляем очередь":"Ваш заказ · Отправляем...";
       const status=document.createElement("span");status.className="pending-song-status";status.textContent=pendingSongRequest.acknowledged?"Сохранено · синхронизируем очередь":"Ожидание подтверждения";
-      body.append(song,requester,status);li.append(icon,body);appendPerformerBadge(li,pendingSongRequest);list.appendChild(li);
+      const duration=document.createElement("span");duration.className="song-duration";duration.textContent=durationLabel(pendingSongRequest);
+      body.append(song,requester,status,duration);li.append(icon,body);appendPerformerBadge(li,pendingSongRequest);list.appendChild(li);
     }
   }
   function render(state){
@@ -335,9 +338,9 @@
     if(!song)return msg("request-message","Введите название песни.",true);
     if(durationSeconds===null)return msg("request-message","Введите длительность в формате ММ:СС.",true);
     const startedAt=Date.now();
-    busy=true;pendingSongRequest={song,artist,performerCount,id:"pending-"+startedAt,startedAt,requester:guestName,acknowledged:false};
-    const fields=$("request-fields"),button=$("request-button");
-    if(fields)fields.querySelectorAll("input").forEach(input=>input.disabled=true);
+    busy=true;pendingSongRequest={song,artist,performerCount,durationSeconds,id:"pending-"+startedAt,startedAt,requester:guestName,acknowledged:false};
+    const fields=$("request-fields"),button=$("request-button"),durationInput=$("song-duration-input");
+    if(fields)fields.querySelectorAll("input").forEach(input=>input.disabled=true);if(durationInput)durationInput.disabled=true;
     setPerformerSelectorDisabled(true);
     button.disabled=true;button.classList.add("is-loading");button.textContent="Добавить в очередь";
     msg("request-message","Добавляем песню в очередь...");
@@ -365,7 +368,7 @@
       if(lastState)renderQueue(lastState);
       await refresh(true);
     }finally{
-      busy=false;if(fields)fields.querySelectorAll("input").forEach(input=>input.disabled=false);setPerformerSelectorDisabled(false);
+      busy=false;if(fields)fields.querySelectorAll("input").forEach(input=>input.disabled=false);if(durationInput)durationInput.disabled=false;setPerformerSelectorDisabled(false);
       button.classList.remove("is-loading");updateRestrictions();if(lastState)renderQueue(lastState);
     }
   });
@@ -377,7 +380,7 @@
     playbackTransitionBusy=true;
     const optimistic={...lastState,previous:[...(lastState.previous||[]),...(lastState.current?[{...lastState.current,playedAt:new Date().toISOString()}]:[])].slice(-2)};
     const next=(optimistic.queue||[])[0]||null;
-    if(next){optimistic.current=next;optimistic.queue=optimistic.queue.slice(1);optimistic.paused=false;optimistic.serverNow=Date.now()+serverOffsetMs;optimistic.expiresAt=optimistic.serverNow+Math.max(60,Number(optimistic.settings?.songSeconds)||300)*1000;optimistic.remainingSeconds=Number(optimistic.settings?.songSeconds)||300;render(optimistic);}
+    if(next){optimistic.current=next;optimistic.queue=optimistic.queue.slice(1);optimistic.paused=false;optimistic.serverNow=Date.now()+serverOffsetMs;optimistic.expiresAt=optimistic.serverNow+Math.max(60,Number(next.durationSeconds)||180)*1000;optimistic.remainingSeconds=Number(next.durationSeconds)||180;render(optimistic);}
     else{$("playback-state").textContent="Ожидание обновления…";}
     try{await api("advanceIfExpired");}catch(_){}
     finally{playbackTransitionBusy=false;await refresh(true);}

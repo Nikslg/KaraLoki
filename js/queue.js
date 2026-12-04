@@ -22,6 +22,7 @@
     });
   }
   function songLabel(item){return item.artist?`${item.song} — ${item.artist}`:item.song;}
+  function durationLabel(item){const n=Math.max(0,Number(item?.durationSeconds)||0);return n?`${String(Math.floor(n/60)).padStart(2,"0")}:${String(n%60).padStart(2,"0")}`:"";}
   function appendPerformerBadge(parent,item){const badge=document.createElement("span");badge.className="performer-pill";badge.textContent=["Соло","Дуо","Любое"].includes(item?.performerCount)?item.performerCount:"Любое";parent.append(badge);}
   function time(seconds){const n=Math.max(0,Math.floor(Number(seconds)||0));return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");}
   function recentPrevious(items){
@@ -43,8 +44,9 @@
       const body=document.createElement("div");body.className="queue-item-body";
       const song=document.createElement("div");song.className="queue-song";song.textContent=songLabel(item);
       const requester=document.createElement("div");requester.className="queue-requester";requester.textContent=`Заказал(а): ${item.requester||"—"}`;
-      if(kind==="current"){const marker=document.createElement("span");marker.className="current-queue-marker";marker.textContent="СЕЙЧАС ИГРАЕТ";body.append(marker,song,requester);}
-      else body.append(song,requester);
+      const duration=document.createElement("span");duration.className="song-duration";duration.textContent=durationLabel(item);
+      if(kind==="current"){const marker=document.createElement("span");marker.className="current-queue-marker";marker.textContent="СЕЙЧАС ИГРАЕТ";body.append(marker,song,requester,duration);}
+      else body.append(song,requester,duration);
       li.append(num,body);appendPerformerBadge(li,item);list.appendChild(li);
     });
   }

@@ -1,5 +1,5 @@
 (() => {
-  // KaraLoki v1.9.8.2 — admin client.
+  // KaraLoki v1.9.8.6 — admin client.
   "use strict";
   const cfg=window.KARALOKI_CONFIG||{},$=id=>document.getElementById(id),ADMIN_TOKEN_KEY="karaloki_admin_token",ADMIN_NAME_KEY="karaloki_admin_username";
   const adminKeepKey="karaloki_admin_keep",adminStore=localStorage.getItem(adminKeepKey)==="true"?localStorage:sessionStorage;
@@ -31,6 +31,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
   }
   function time(s){s=Math.max(0,Math.floor(Number(s)||0));return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");}
   function label(item){return item.artist?`${item.song} — ${item.artist}`:item.song;}
+  function durationLabel(item){const n=Math.max(0,Number(item?.durationSeconds)||0);return n?`${String(Math.floor(n/60)).padStart(2,"0")}:${String(n%60).padStart(2,"0")}`:"";}
   const performerSelector=$("admin-request-performer-selector");
   function selectedPerformerCount(){return performerSelector?.querySelector('[aria-pressed="true"]')?.dataset.performerCount||"Любое";}
   function setPerformerSelectorDisabled(disabled){performerSelector?.querySelectorAll("button").forEach(button=>button.disabled=!!disabled);}
@@ -197,6 +198,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
       const requester=document.createElement("div");requester.className="queue-requester";requester.textContent=item.requester||"—";
       body.append(song,requester);
       if(mode==="history"){
+        const duration=document.createElement("span");duration.className="song-duration";duration.textContent=durationLabel(item);body.append(duration);
         const meta=document.createElement("div");meta.className="history-entry-meta";
         const status=document.createElement("span");status.className=`history-status-pill ${historyStatusClass(item.result)}`;status.textContent=historyStatus(item.result||"");
         const played=document.createElement("time");played.className="history-played-at";played.textContent=historyTime(item.playedAt);meta.append(status,played);body.append(meta);
@@ -330,7 +332,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
       if($("autoplay-setting"))$("autoplay-setting").checked=settings.autoplay!==false;
       if($("event-mode-setting"))$("event-mode-setting").checked=!!state.eventMode;
       if($("orders-enabled-setting"))$("orders-enabled-setting").checked=settings.ordersEnabled!==false;
-      if(document.activeElement!==$("song-duration-setting"))$("song-duration-setting").value=secondsToClock(settings.songSeconds||300);
+      
       if(document.activeElement!==$("cooldown-setting"))$("cooldown-setting").value=secondsToClock(settings.cooldownSeconds??900);
     }
     if($("admin-ready-button")){const visible=!!(state.current&&state.phase==="ready"&&!state.eventMode);$("admin-ready-button").classList.toggle("hidden",!visible);$("admin-ready-button").disabled=!visible;$("admin-ready-button").onclick=()=>optimisticPlaybackAction("readySong");}if($("admin-finish-button")){const visible=!!(state.current&&["performance","waitingFinish"].includes(state.phase)&&!state.eventMode);$("admin-finish-button").classList.toggle("hidden",!visible);$("admin-finish-button").disabled=!visible;$("admin-finish-button").onclick=()=>optimisticPlaybackAction("finishSong");}
@@ -359,8 +361,8 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
       }})();
     return refreshPromise;
   }
-  const pendingText={skip:"Пропускаем песню... ожидайте",pause:"Приостанавливаем воспроизведение... ожидайте",resume:"Возобновляем воспроизведение... ожидайте",play:"Запускаем выбранную песню... ожидайте",clearQueue:"Очищаем очередь... ожидайте",add:"Добавляем песню в очередь... ожидайте",remove:"Удаляем песню... ожидайте",move:"Обновляем порядок очереди... ожидайте",approveUser:"Подтверждаем пользователя... ожидайте",denyUser:"Отклоняем пользователя... ожидайте",liftCooldown:"Снимаем ожидание... ожидайте",banUser:"Применяем временную блокировку... ожидайте",returnToPending:"Возвращаем пользователя на подтверждение... ожидайте",hideHistory:"Скрываем запись истории... ожидайте",deleteHistory:"Удаляем запись истории... ожидайте"};
-  const successText={clearHistory:"История отмечена как очищенная. Записи сохранены в таблице.",shuffle:"Очередь перемешана после первых трёх песен.",reorder:"Порядок очереди обновлён.",saveSettings:"Настройки сохранены.",setEventMode:"Режим мероприятия обновлён.",skip:"Песня пропущена.",pause:"Воспроизведение приостановлено.",resume:"Воспроизведение продолжено.",play:"Песня запущена.",clearQueue:"Очередь очищена. Ожидание затронутых гостей снято.",add:"Песня добавлена в очередь.",remove:"Песня удалена, ожидание заказчика снято.",move:"Порядок очереди обновлён.",approveUser:"Пользователь подтверждён.",denyUser:"Заявка отклонена.",liftCooldown:"Ожидание снято.",banUser:"Заказы заблокированы на 30 минут.",returnToPending:"Пользователь возвращён в список ожидающих подтверждения.",hideHistory:"Запись скрыта.",deleteHistory:"Запись удалена из истории."};
+  const pendingText={play:"Запускаем выбранную песню... ожидайте",clearQueue:"Очищаем очередь... ожидайте",add:"Добавляем песню в очередь... ожидайте",remove:"Удаляем песню... ожидайте",move:"Обновляем порядок очереди... ожидайте",approveUser:"Подтверждаем пользователя... ожидайте",denyUser:"Отклоняем пользователя... ожидайте",liftCooldown:"Снимаем ожидание... ожидайте",banUser:"Применяем временную блокировку... ожидайте",returnToPending:"Возвращаем пользователя на подтверждение... ожидайте",hideHistory:"Скрываем запись истории... ожидайте",deleteHistory:"Удаляем запись истории... ожидайте"};
+  const successText={clearHistory:"История отмечена как очищенная. Записи сохранены в таблице.",shuffle:"Очередь перемешана после первых трёх песен.",reorder:"Порядок очереди обновлён.",saveSettings:"Настройки сохранены.",setEventMode:"Режим мероприятия обновлён.",play:"Песня запущена.",clearQueue:"Очередь очищена. Ожидание затронутых гостей снято.",add:"Песня добавлена в очередь.",remove:"Песня удалена, ожидание заказчика снято.",move:"Порядок очереди обновлён.",approveUser:"Пользователь подтверждён.",denyUser:"Заявка отклонена.",liftCooldown:"Ожидание снято.",banUser:"Заказы заблокированы на 30 минут.",returnToPending:"Пользователь возвращён в список ожидающих подтверждения.",hideHistory:"Запись скрыта.",deleteHistory:"Запись удалена из истории."};
   function getUserRow(name){
     return [...$("confirmed-users-list").children,...$("pending-users-list").children]
       .find(el=>el.dataset?.userName===name)||null;
@@ -418,7 +420,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
       }
     }finally{userActionQueueRunning=false;updateUserQueueStatus();}
   }
-  function actionMessageId(action){if(action==="saveSettings")return "settings-message";if(["pause","resume","skip"].includes(action))return "control-message";if(["approveUser","denyUser","liftCooldown","banUser","returnToPending",].includes(action))return "users-message";return "queue-message";}
+  function actionMessageId(action){if(action==="saveSettings")return "settings-message";if(["approveUser","denyUser","liftCooldown","banUser","returnToPending",].includes(action))return "users-message";return "queue-message";}
   async function adminAction(action,params={}){
     const userScoped=["approveUser","denyUser","liftCooldown","banUser","returnToPending"].includes(action)&&params.name;
     if(userScoped){
@@ -462,22 +464,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
     if(!lastState)return;
     const now=Date.now()+serverOffsetMs;
     const optimistic={...lastState,settings:{...(lastState.settings||{})},previous:[...(lastState.previous||[])],queue:[...(lastState.queue||[])]};
-    if(action==="pause"){
-      const remaining=countdownTarget===null?Math.max(0,Number(lastState.remainingSeconds)||0):Math.max(0,Math.ceil((countdownTarget-now)/1000));
-      optimistic.paused=true;optimistic.remainingSeconds=remaining;optimistic.expiresAt=null;
-      countdownPaused=true;countdownTarget=null;
-    }else if(action==="resume"){
-      const remaining=Math.max(0,Number(lastState.remainingSeconds)||0);
-      optimistic.paused=false;optimistic.remainingSeconds=remaining;optimistic.serverNow=now;optimistic.expiresAt=now+remaining*1000;
-      countdownPaused=false;countdownTarget=optimistic.expiresAt;
-    }else if(action==="skip"){
-      const next=optimistic.queue.shift()||null;
-      if(optimistic.current)optimistic.previous=[...optimistic.previous,{...optimistic.current,playedAt:new Date(now).toISOString()}].slice(-2);
-      optimistic.current=next;optimistic.paused=false;optimistic.serverNow=now;
-      optimistic.remainingSeconds=next?(Number(optimistic.settings.songSeconds)||300):null;
-      optimistic.expiresAt=next?now+optimistic.remainingSeconds*1000:null;
-      countdownPaused=false;countdownTarget=optimistic.expiresAt;
-    }else if(action==="setEventMode"){
+    if(action==="setEventMode"){
       optimistic.eventMode=String(params.enabled)==="true";
     }
     lastState=optimistic;render(optimistic);
@@ -510,19 +497,18 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
     message("control-message","Изменение применено. Сохраняем в фоне…");
     if(!playbackQueueRunning)drainPlaybackActionQueue();
   }
-  ["autoplay-setting","event-mode-setting","orders-enabled-setting","song-duration-setting","cooldown-setting"].forEach(id=>$(id).addEventListener("input",()=>{settingsDirty=true;}));
+  ["autoplay-setting","event-mode-setting","orders-enabled-setting","cooldown-setting"].forEach(id=>$(id).addEventListener("input",()=>{settingsDirty=true;}));
   ["autoplay-setting","event-mode-setting","orders-enabled-setting"].forEach(id=>$(id).addEventListener("change",()=>{settingsDirty=true;}));
   $("shuffle-button").addEventListener("click",()=>{const n=Math.max(0,(lastState?.queue||[]).length-3);if(n<2)return;if(confirm(`Перемешать ${n} песен после первых трёх?`))adminAction("shuffle");});
   $("clear-history-button").addEventListener("click",()=>{if(confirm("Отметить все записи истории как очищенные? Данные останутся в Google Sheets."))adminAction("clearHistory");});
   function secondsToClock(value){const n=Math.max(0,Number(value)||0);return `${Math.floor(n/60)}:${String(n%60).padStart(2,"0")}`;}
   function clockToSeconds(value,min,max){const m=String(value||"").trim().match(/^(\d{1,3}):([0-5]\d)$/);if(!m)return null;const n=Number(m[1])*60+Number(m[2]);return n>=min&&n<=max?n:null;}
   $("save-settings-button").addEventListener("click",async()=>{
-    const seconds=clockToSeconds($("song-duration-setting").value,60,1200);if(seconds===null){message("settings-message","Введите длительность в формате М:СС (например, 5:00). Допустимо от 1:00 до 20:00.",true);return;}
     const cooldown=clockToSeconds($("cooldown-setting").value,0,7200);if(cooldown===null){message("settings-message","Введите задержку в формате М:СС (например, 15:00). Допустимо от 0:00 до 120:00.",true);return;}
-    const params={autoplay:String($("autoplay-setting").checked),eventMode:String($("event-mode-setting").checked),ordersEnabled:String($("orders-enabled-setting").checked),songSeconds:String(seconds),cooldownSeconds:String(cooldown)};
+    const params={autoplay:String($("autoplay-setting").checked),eventMode:String($("event-mode-setting").checked),ordersEnabled:String($("orders-enabled-setting").checked),cooldownSeconds:String(cooldown)};
     const saved=await adminAction("saveSettings",params);
     if(saved){settingsDirty=false;}else{
-      const settings=lastState?.settings||{};$("autoplay-setting").checked=settings.autoplay!==false;$("event-mode-setting").checked=!!lastState?.eventMode;$("orders-enabled-setting").checked=settings.ordersEnabled!==false;$("song-duration-setting").value=secondsToClock(settings.songSeconds||300);$("cooldown-setting").value=secondsToClock(settings.cooldownSeconds??900);settingsDirty=false;
+      const settings=lastState?.settings||{};$("autoplay-setting").checked=settings.autoplay!==false;$("event-mode-setting").checked=!!lastState?.eventMode;$("orders-enabled-setting").checked=settings.ordersEnabled!==false;$("cooldown-setting").value=secondsToClock(settings.cooldownSeconds??900);settingsDirty=false;
     }
   });
   
@@ -531,9 +517,9 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
     e.preventDefault();if(adminSongBusy||pendingAdminSong)return;
     const song=$("admin-song-input").value.trim(),artist=$("admin-artist-input").value.trim(),performerCount=selectedPerformerCount(),durationSeconds=clockToSeconds($("admin-song-duration-input")?.value||"03:00",60,1200);if(!song)return;if(durationSeconds===null){message("admin-request-message","Введите длительность в формате ММ:СС.",true);return;}
     const startedAt=Date.now();
-    adminSongBusy=true;pendingAdminSong={song,artist,performerCount,id:"admin-pending-"+startedAt,startedAt,requester:adminUsername,acknowledged:false};
-    const fields=$("admin-request-fields"),button=$("admin-request-button");
-    if(fields)fields.querySelectorAll("input").forEach(input=>input.disabled=true);
+    adminSongBusy=true;pendingAdminSong={song,artist,performerCount,durationSeconds,id:"admin-pending-"+startedAt,startedAt,requester:adminUsername,acknowledged:false};
+    const fields=$("admin-request-fields"),button=$("admin-request-button"),durationInput=$("admin-song-duration-input");
+    if(fields)fields.querySelectorAll("input").forEach(input=>input.disabled=true);if(durationInput)durationInput.disabled=true;
     setPerformerSelectorDisabled(true);
     button.disabled=true;button.classList.add("is-loading");button.textContent="Добавить в очередь";
     message("admin-request-message","Добавляем песню в очередь...");
@@ -561,7 +547,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
       if(lastState)renderCombinedQueue(lastState);
       await refresh(true);
     }finally{
-      adminSongBusy=false;if(fields)fields.querySelectorAll("input").forEach(input=>input.disabled=false);setPerformerSelectorDisabled(false);
+      adminSongBusy=false;if(fields)fields.querySelectorAll("input").forEach(input=>input.disabled=false);if(durationInput)durationInput.disabled=false;setPerformerSelectorDisabled(false);
       button.disabled=false;button.classList.remove("is-loading");button.textContent="Добавить в очередь";
       if(lastState)renderCombinedQueue(lastState);
     }
@@ -574,7 +560,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
     optimisticOps++;
     const optimistic={...lastState,previous:[...(lastState.previous||[]),...(lastState.current?[{...lastState.current,playedAt:new Date().toISOString()}]:[])].slice(-2)};
     const next=(optimistic.queue||[])[0]||null;
-    if(next){optimistic.current=next;optimistic.queue=optimistic.queue.slice(1);optimistic.paused=false;optimistic.serverNow=Date.now()+serverOffsetMs;optimistic.expiresAt=optimistic.serverNow+Math.max(60,Number(optimistic.settings?.songSeconds)||300)*1000;optimistic.remainingSeconds=Number(optimistic.settings?.songSeconds)||300;render(optimistic);}
+    if(next){optimistic.current=next;optimistic.queue=optimistic.queue.slice(1);optimistic.paused=false;optimistic.serverNow=Date.now()+serverOffsetMs;optimistic.expiresAt=optimistic.serverNow+Math.max(60,Number(next.durationSeconds)||180)*1000;optimistic.remainingSeconds=Number(next.durationSeconds)||180;render(optimistic);}
     else{$("playback-state").textContent="Ожидание обновления…";}
     try{await api("advanceIfExpired");}catch(e){message("control-message",e.message,true);}finally{optimisticOps=Math.max(0,optimisticOps-1);zeroAdvanceBusy=false;await refresh(true);}
   }

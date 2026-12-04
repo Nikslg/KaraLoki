@@ -820,8 +820,10 @@ body{
 }
 h2{font-size:var(--kl-heading-size);line-height:1.3}
 .section-heading{gap:var(--kl-heading-gap)}
-input{min-height:var(--kl-control-height)}
-button{min-height:var(--kl-control-height)}
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]){min-height:var(--kl-control-height)}
+/* Preserve compact checkbox and icon-action sizing. */
+input[type="checkbox"]{min-height:17px;width:17px;height:17px}
+.icon-button,.history-icon-button,.performer-option{min-height:initial}
 .queue-list,.user-list{gap:9px}
 .queue-item,.user-entry,.confirmed-entry{
   padding:var(--kl-entry-padding);

@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090914">
   <meta name="referrer" content="no-referrer">
-  <title>KaraLoki v1.9.8.5 — Панель ведущего</title>
-  <link rel="stylesheet" href="css/style.css?v=19805">
+  <title>KaraLoki v1.9.8.6 — Панель ведущего</title>
+  <link rel="stylesheet" href="css/style.css?v=19806">
 </head>
 <body>
   <div id="global-notifications" class="global-notifications" aria-live="polite" aria-atomic="false"></div>
@@ -115,7 +115,6 @@
           <label class="visibility-toggle"><input id="autoplay-setting" type="checkbox" checked> Автоматическое воспроизведение</label>
           <label class="visibility-toggle"><input id="event-mode-setting" type="checkbox"> Режим мероприятия</label>
           <label class="visibility-toggle"><input id="orders-enabled-setting" type="checkbox" checked> Возможность заказов</label>
-          <label>Длительность по умолчанию (М:СС)<input id="song-duration-setting" type="text" inputmode="numeric" pattern="[0-9]{1,2}:[0-5][0-9]" placeholder="5:00" value="5:00"></label>
           <label>Задержка между заявками (М:СС)<input id="cooldown-setting" type="text" inputmode="numeric" pattern="[0-9]{1,3}:[0-5][0-9]" placeholder="15:00" value="15:00" maxlength="6"></label>
           <button id="save-settings-button" class="primary" type="button">Сохранить настройки</button>
           <p id="settings-message" class="message" aria-live="polite"></p>
@@ -125,8 +124,8 @@
 
     <footer class="footer footer-nav muted"><a href="index.html">Публичная панель</a><a href="queue.html">Страница Очередей</a><span aria-current="page">Панель ведущего</span></footer>
   </main>
-  <script src="js/config.js?v=19805"></script>
-  <script src="js/state-sync.js?v=19805"></script>
-  <script src="js/admin.js?v=19805"></script>
+  <script src="js/config.js?v=19806"></script>
+  <script src="js/state-sync.js?v=19806"></script>
+  <script src="js/admin.js?v=19806"></script>
 </body>
 </html>
