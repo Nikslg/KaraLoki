@@ -1,5 +1,5 @@
 /**
- * KaraLoki v1.9.9.1 — Google Apps Script backend.
+ * KaraLoki v1.9.9.5 — Google Apps Script backend.
  * Guest identity is the approved display name (case-insensitive matching).
  * Device tracking is retired. Account attribution is recorded by immutable account IDs. Google Sheets remains the database.
  * Admin identity and PIN are stored in the private Admin sheet. Admin sessions are server-validated.
@@ -276,12 +276,12 @@ function stateWhileLocked_(admin, guestName, sessionToken) {
   const ss=getSS_();ensureCurrent_();const pb=getPlayback_(),rows=getRows_(ss.getSheetByName("Queue")),settings=getSettings_();
   const current=rows.find(r=>r.id===pb.currentSongId&&r.status==="Playing")||null,phase=String(pb.phase|| (settings.eventMode?"event":(current?"performance":"idle")));
   const serverNow=Date.now();let expiresAt=null,remaining=null;
-  if(current&&!settings.eventMode&&phase!=="event"&&pb.phaseStartedAt){const seconds=phase==="ready"?120:Math.max(60,Math.min(1200,Number(current.durationSeconds)||180));expiresAt=Number(pb.phaseStartedAt)+seconds*1000;remaining=Math.max(0,Math.ceil((expiresAt-serverNow)/1000));}
+  if(current&&!settings.eventMode&&phase!=="event"&&pb.phaseStartedAt){const songSeconds=Math.max(60,Math.min(1200,Number(current.durationSeconds)||180));const seconds=phase==="ready"?120:120+songSeconds;expiresAt=Number(pb.phaseStartedAt)+seconds*1000;remaining=Math.max(0,Math.ceil((expiresAt-serverNow)/1000));}
   const queue=rows.filter(r=>r.status==="Waiting").sort((a,b)=>Number(a.position)-Number(b.position)).map(publicSong_);
   const historyRows=getRows_(ss.getSheetByName("History"));const visibleHistory=historyRows.filter(h=>!truthy_(h.hidden)&&["Completed","Skipped","Interrupted","Removed","Replayed","Missed"].includes(String(h.result)));
   const history=visibleHistory.filter(h=>!truthy_(h.cleared)).slice(-200).reverse().map(h=>({id:h.id,historyId:h.entryId,song:h.song,artist:h.artist,requester:h.requester,result:h.result,playedAt:h.playedAt,performerCount:h.performerCount||"Любое",durationSeconds:Math.max(0,Math.min(1200,Number(h.durationSeconds)||0))}));
   const previous=visibleHistory.filter(h=>["Completed","Skipped","Interrupted","Replayed","Missed"].includes(String(h.result))).slice(-2).map(h=>({id:h.id,historyId:h.entryId,song:h.song,artist:h.artist,requester:h.requester,result:h.result,playedAt:new Date(h.playedAt).toISOString(),performerCount:h.performerCount||"Любое",durationSeconds:Math.max(0,Math.min(1200,Number(h.durationSeconds)||0))}));
-  const out={current:current?publicSong_(current):null,queue,history,previous,paused:String(pb.paused)==="true",phase,eventMode:settings.eventMode,remainingSeconds:remaining,serverNow,expiresAt,settings};
+  const out={current:current?publicSong_(current):null,queue,history,previous,paused:String(pb.paused)==="true",phase,eventMode:settings.eventMode,remainingSeconds:remaining,serverNow,expiresAt,revision:Math.max(0,Number(pb.revision)||0),settings};
   if(admin){const sessions=getRows_(ss.getSheetByName("Sessions")),now=Date.now();out.users=getRows_(ss.getSheetByName("Users")).map(user=>{const key=nameKey_(user.name),active=sessions.filter(x=>x.nameKey===key&&x.token&&!x.revokedAt),last=active.reduce((a,b)=>Number(b.lastHeartbeat||0)>Number(a?.lastHeartbeat||0)?b:a,null),age=last?now-Number(last.lastHeartbeat||0):Infinity;return{name:user.name,status:user.status,cooldownRemaining:Math.max(0,Math.ceil((Number(user.cooldownUntil||0)-now)/1000)),banRemaining:Math.max(0,Math.ceil((Number(user.bannedUntil||0)-now)/1000)),presence:!last||age>90000?"offline":"online",sessionActive:active.length>0,lastActivity:last?Number(last.lastHeartbeat||0):0,lastLogin:last?Number(last.createdAt||last.lastHeartbeat||0):0};});}
   else{const key=nameKey_(guestName),user=key?findUser_(key):null,sess=user?findSession_(key,String(sessionToken||"")):null;out.guest=user?{name:user.name,status:user.status,cooldownRemaining:Math.max(0,Math.ceil((Number(user.cooldownUntil||0)-Date.now())/1000)),banRemaining:Math.max(0,Math.ceil((Number(user.bannedUntil||0)-Date.now())/1000)),sessionValid:!!(sess&&sessionToken&&sess.token===String(sessionToken))}:null;}
   return out;
@@ -330,7 +330,7 @@ function renameGuest_(oldName,newName){
   for(let i=1;i<hv.length;i++)if(nameKey_(hv[i][hr])===oldKey)h.getRange(i+1,hr+1).setValue(name);
 }
 
-function advanceIfExpired_(){const pb=getPlayback_(),settings=getSettings_(),now=Date.now();if(!pb.currentSongId||settings.eventMode||!pb.phaseStartedAt)return{ok:true,advanced:false};const phase=String(pb.phase||"performance"),duration=phase==="ready"?120:Math.max(60,Math.min(1200,Number(getRows_(getSS_().getSheetByName("Queue")).find(r=>r.id===pb.currentSongId)?.durationSeconds)||180));if(now<Number(pb.phaseStartedAt)+duration*1000)return{ok:true,advanced:false};if(phase==="ready"){advance_("Missed");return{ok:true,advanced:true,missed:true};}if(settings.autoplay){advance_("Completed");return{ok:true,advanced:true};}setPlayback_({phaseStartedAt:"",phase:"waitingFinish"});return{ok:true,advanced:false,waiting:true};}
+function advanceIfExpired_(){const pb=getPlayback_(),settings=getSettings_(),now=Date.now();if(!pb.currentSongId||settings.eventMode||!pb.phaseStartedAt)return{ok:true,advanced:false};const phase=String(pb.phase||"performance"),songDuration=Math.max(60,Math.min(1200,Number(getRows_(getSS_().getSheetByName("Queue")).find(r=>r.id===pb.currentSongId)?.durationSeconds)||180)),duration=phase==="ready"?120:120+songDuration;if(now<Number(pb.phaseStartedAt)+duration*1000)return{ok:true,advanced:false};if(phase==="ready"){advance_("Missed");return{ok:true,advanced:true,missed:true};}if(settings.autoplay){advance_("Completed");return{ok:true,advanced:true};}setPlayback_({phaseStartedAt:"",phase:"waitingFinish"});return{ok:true,advanced:false,waiting:true};}
 function ensureCurrent_(){const pb=getPlayback_(),rows=getRows_(getSS_().getSheetByName("Queue"));if(pb.currentSongId&&rows.some(r=>r.id===pb.currentSongId&&r.status==="Playing"))return;const next=rows.filter(r=>r.status==="Waiting").sort((a,b)=>Number(a.position)-Number(b.position))[0];if(next){updateQueueStatus_(next.id,"Playing");setPlayback_({currentSongId:next.id,paused:"false",startedAt:new Date().toISOString(),phase:"ready",phaseStartedAt:String(Date.now()),remainingSeconds:"120"});}else setPlayback_({currentSongId:"",paused:"false",startedAt:"",phase:"idle",phaseStartedAt:"",remainingSeconds:"0"});}
 function advance_(result){const pb=getPlayback_();if(pb.currentSongId){const cur=getRows_(getSS_().getSheetByName("Queue")).find(r=>r.id===pb.currentSongId&&r.status==="Playing");if(cur){appendHistory_(cur,result);updateQueueStatus_(cur.id,result);}}setPlayback_({currentSongId:"",paused:"false",startedAt:"",phase:"idle",phaseStartedAt:"",remainingSeconds:"0"});ensureCurrent_();renumberQueue_();}
 function readySong_(p){
@@ -349,8 +349,12 @@ function readySong_(p){
   }
   if(cur&&requestedId===cur.id&&["performance","waitingFinish"].includes(String(pb.phase)))return{ok:true,alreadyConfirmed:true,songId:requestedId};
   if(!cur||settings.eventMode||String(pb.phase)!=="ready"|| (requestedId&&requestedId!==cur.id))throw new Error("Сейчас нет песни, ожидающей подтверждения.");
-  setPlayback_({phase:"performance",phaseStartedAt:String(Date.now()),startedAt:new Date().toISOString(),paused:"false"});
-  return{ok:true,songId:cur.id};
+  // Preserve the original preparation deadline. If preparation has already
+  // expired, start the full song-duration allowance from this Ready action.
+  const now=Date.now(),prepStartedAt=Number(pb.phaseStartedAt)||now;
+  const effectivePrepStartedAt=Math.max(prepStartedAt,now-120000);
+  setPlayback_({phase:"performance",phaseStartedAt:String(effectivePrepStartedAt),startedAt:new Date(now).toISOString(),paused:"false",lastActionId:String(p.actionId||"")});
+  return{ok:true,songId:cur.id,actionId:String(p.actionId||""),revision:Math.max(0,Number(getPlayback_().revision)||0)};
 }
 function finishSong_(p){
   const pb=getPlayback_(),rows=getRows_(getSS_().getSheetByName("Queue")),requestedId=String(p.songId||"");
@@ -367,8 +371,8 @@ function finishSong_(p){
   }
   if(requestedId&&!cur&&["Completed","Skipped","Missed","Interrupted"].includes(String(target.status)))return{ok:true,alreadyProcessed:true,songId:requestedId};
   if(!cur||!["performance","waitingFinish"].includes(String(pb.phase))||(requestedId&&requestedId!==cur.id))throw new Error("Сейчас нет активного исполнения.");
-  advance_("Completed");
-  return{ok:true,songId:cur.id};
+  setPlayback_({lastActionId:String(p.actionId||"")});advance_("Completed");
+  return{ok:true,songId:cur.id,actionId:String(p.actionId||""),revision:Math.max(0,Number(getPlayback_().revision)||0)};
 }
 function eventStartNow_(id){const ss=getSS_(),rows=getRows_(ss.getSheetByName("Queue")),target=rows.find(r=>r.id===id&&r.status==="Waiting");if(!getSettings_().eventMode)throw new Error("Сначала включите режим мероприятия.");if(!target)throw new Error("Песня не найдена в очереди.");const pb=getPlayback_(),cur=rows.find(r=>r.id===pb.currentSongId&&r.status==="Playing");if(cur){updateQueueStatus_(cur.id,"Waiting");updatePosition_(cur.id,0);}updateQueueStatus_(id,"Playing");setPlayback_({currentSongId:id,phase:"event",phaseStartedAt:"",startedAt:"",paused:"false",remainingSeconds:"0"});renumberQueue_();}
 function playSong_(id){const ss=getSS_(),sh=ss.getSheetByName("Queue"),rows=getRows_(sh),target=rows.find(r=>r.id===id&&["Waiting","Completed","Skipped","Interrupted","Removed","Missed","Replayed"].includes(r.status));if(!target)throw new Error("Эта песня больше недоступна для запуска.");const pb=getPlayback_(),settings=getSettings_();if(pb.currentSongId){const cur=rows.find(r=>r.id===pb.currentSongId&&r.status==="Playing");if(cur){if(settings.eventMode){updateQueueStatus_(cur.id,"Waiting");updatePosition_(cur.id,1);}else{appendHistory_(cur,"Interrupted");updateQueueStatus_(cur.id,"Interrupted");}}}if(["Completed","Skipped","Interrupted","Removed","Missed","Replayed"].includes(target.status))setLatestHistoryResult_(id,"Replayed");updateQueueStatus_(id,"Playing");setPlayback_({currentSongId:id,paused:"false",startedAt:settings.eventMode?"":new Date().toISOString(),phase:settings.eventMode?"event":"ready",phaseStartedAt:settings.eventMode?"":String(Date.now()),remainingSeconds:settings.eventMode?"0":"120"});renumberQueue_();}
@@ -401,7 +405,7 @@ function updatePosition_(id,pos){const sh=getSS_().getSheetByName("Queue"),v=sh.
 function updateQueueStatus_(id,status){const sh=getSS_().getSheetByName("Queue"),v=sh.getDataRange().getValues();for(let i=1;i<v.length;i++)if(String(v[i][0])===id){sh.getRange(i+1,5).setValue(status);return;}}
 function renumberQueue_(){const rows=getRows_(getSS_().getSheetByName("Queue")).filter(r=>r.status==="Waiting").sort((a,b)=>Number(a.position)-Number(b.position));rows.forEach((r,i)=>updatePosition_(r.id,i+1));}
 function getPlayback_(){const v=getSS_().getSheetByName("Playback").getDataRange().getValues(),o={};for(let i=1;i<v.length;i++)o[String(v[i][0])]=String(v[i][1]);return o;}
-function setPlayback_(changes){const sh=getSS_().getSheetByName("Playback"),v=sh.getDataRange().getValues();Object.keys(changes).forEach(k=>{let found=false;for(let i=1;i<v.length;i++)if(String(v[i][0])===k){sh.getRange(i+1,2).setValue(changes[k]);found=true;break;}if(!found)sh.appendRow([k,changes[k]]);});}
+function setPlayback_(changes){const sh=getSS_().getSheetByName("Playback"),v=sh.getDataRange().getValues(),next={...changes,revision:Math.max(0,Number(getPlayback_().revision)||0)+1};Object.keys(next).forEach(k=>{let found=false;for(let i=1;i<v.length;i++)if(String(v[i][0])===k){sh.getRange(i+1,2).setValue(next[k]);found=true;break;}if(!found)sh.appendRow([k,next[k]]);});}
 function getRows_(sh){const v=sh.getDataRange().getValues();if(v.length<2)return[];const headers=v[0].map(String);return v.slice(1).filter(row=>row.some(x=>x!=="")).map(row=>{const o={};headers.forEach((h,i)=>o[h]=row[i] instanceof Date?row[i].getTime():String(row[i]==null?"":row[i]));return o;});}
 function removeLegacyIdentityColumns_(ss,name){const sh=ss.getSheetByName(name);if(!sh||sh.getLastRow()===0)return;const headers=sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(String);["deviceId","requesterToken"].forEach(field=>{const index=headers.indexOf(field);if(index>=0)sh.deleteColumn(index+1);});}
 function ensureSheet_(ss,name,headers){let sh=ss.getSheetByName(name);if(!sh)sh=ss.insertSheet(name);if(sh.getLastRow()===0){sh.appendRow(headers);return;}const existing=sh.getRange(1,1,1,Math.max(1,sh.getLastColumn())).getValues()[0].map(String);headers.forEach(h=>{if(existing.indexOf(h)<0){const col=sh.getLastColumn()+1;sh.getRange(1,col).setValue(h);existing.push(h);}});}

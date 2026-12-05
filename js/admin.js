@@ -380,6 +380,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
     $("countdown").textContent=c&&state.phase==="waitingFinish"?"00:00":(c&&state.remainingSeconds!==null?time(state.remainingSeconds):"—");$("countdown").classList.toggle("paused",countdownPaused);
   }
   function render(state){
+    if(window.KaraLokiPlaybackSync?.accept && !window.KaraLokiPlaybackSync.accept(state))return;
     lastState=state;if(!playbackActionBusy)lastConfirmedPlaybackState=JSON.parse(JSON.stringify(state));
     $("startup-loading")?.classList.add("is-hidden");
     renderPlayback(state);
@@ -392,7 +393,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
       
       if(document.activeElement!==$("cooldown-setting"))$("cooldown-setting").value=secondsToClock(settings.cooldownSeconds??900);
     }
-    if($("admin-ready-button")){const visible=!!(state.current&&state.phase==="ready"&&!state.eventMode);$("admin-ready-button").classList.toggle("hidden",!visible);$("admin-ready-button").disabled=!visible||!!state._playbackPending;$("admin-ready-button").onclick=()=>{if($("admin-ready-button").dataset.busy==="1")return;$("admin-ready-button").dataset.busy="1";$("admin-ready-button").disabled=true;$("admin-ready-button").classList.add("is-action-pending");optimisticPlaybackAction("readySong",{songId:state.current.id});};}if($("admin-finish-button")){const visible=!!(state.current&&["performance","waitingFinish"].includes(state.phase)&&!state.eventMode);$("admin-finish-button").classList.toggle("hidden",!visible);$("admin-finish-button").disabled=!visible||!!state._playbackPending;$("admin-finish-button").onclick=()=>{if($("admin-finish-button").dataset.busy==="1")return;$("admin-finish-button").dataset.busy="1";$("admin-finish-button").disabled=true;$("admin-finish-button").classList.add("is-action-pending");optimisticPlaybackAction("finishSong",{songId:state.current.id});};}
+    if($("admin-ready-button")){const visible=!!(state.current&&state.phase==="ready"&&!state.eventMode);$("admin-ready-button").classList.toggle("hidden",!visible);$("admin-ready-button").disabled=!visible||!!state._playbackPending;$("admin-ready-button").onclick=()=>{if($("admin-ready-button").dataset.busy==="1")return;$("admin-ready-button").dataset.busy="1";$("admin-ready-button").disabled=true;$("admin-ready-button").classList.add("is-action-pending");setTimeout(()=>{const b=$("admin-ready-button");if(b){b.classList.remove("is-action-pending");b.dataset.busy="0";b.disabled=false;}},1000);optimisticPlaybackAction("readySong",{songId:state.current.id});};}if($("admin-finish-button")){const visible=!!(state.current&&["performance","waitingFinish"].includes(state.phase)&&!state.eventMode);$("admin-finish-button").classList.toggle("hidden",!visible);$("admin-finish-button").disabled=!visible||!!state._playbackPending;$("admin-finish-button").onclick=()=>{if($("admin-finish-button").dataset.busy==="1")return;$("admin-finish-button").dataset.busy="1";$("admin-finish-button").disabled=true;$("admin-finish-button").classList.add("is-action-pending");setTimeout(()=>{const b=$("admin-finish-button");if(b){b.classList.remove("is-action-pending");b.dataset.busy="0";b.disabled=false;}},1000);optimisticPlaybackAction("finishSong",{songId:state.current.id});};}
     $("queue-count").textContent=`${(state.queue||[]).length} песен`;$("shuffle-button").disabled=Math.max(0,(state.queue||[]).length-3)<2;$("history-count").textContent=String((state.history||[]).length);renderUsers(state.users||[]);
   }
   async function refresh(force=false){
@@ -457,7 +458,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
         if(item.row?.isConnected){item.row.classList.add("is-pending-action");inlineUserMessage(item.feedback,`Выполняется: ${pendingText[item.action]||"обработка"}`);}
         updateUserQueueStatus();
         try{
-          await api(item.action,{...item.params});
+          await api(item.action,{...item.params,actionId:(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random())});
           inlineUserMessage(item.feedback,successText[item.action]||"Изменения сохранены.");
           if(item.action==="banUser")setUserTimer(item.name,{banSeconds:1800});
           if(item.action==="liftCooldown")setUserTimer(item.name,{banSeconds:0,cooldownSeconds:0});
@@ -530,7 +531,7 @@ const userActionLocks=new Set();const userInlineNotices=new Map();
     try{
       while(playbackActionQueue.length){
         const item=playbackActionQueue.shift();
-        try{await api(item.action,{...item.params});}
+        try{await api(item.action,{...item.params,actionId:(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random())});}
         catch(err){
           // Another page may have completed this exact transition already.
           const fresh=await api("state",{});
