@@ -931,3 +931,79 @@ html:has(.admin-page){scrollbar-gutter:stable}
 /* v1.9.9.1: equal-size mobile footer navigation targets */
 .footer-nav{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;align-items:stretch!important;gap:6px!important;}
 .footer-nav a,.footer-nav span[aria-current="page"]{box-sizing:border-box!important;width:100%!important;min-width:0!important;min-height:40px!important;display:flex!important;align-items:center!important;justify-content:center!important;text-align:center!important;white-space:normal!important;padding:7px 6px!important;line-height:1.2!important;}
+
+
+/* v1.9.9.2 — Admin Users mobile layout: prevent text-driven card stretching */
+@media(max-width:650px){
+  #pending-users-list .unified-user-card,
+  #confirmed-users-list .unified-user-card{
+    width:100%;min-width:0;box-sizing:border-box;height:auto;min-height:0;
+    padding:12px!important;overflow:hidden;
+  }
+  #pending-users-list .unified-user-row,
+  #confirmed-users-list .unified-user-row{
+    display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+    gap:10px!important;min-width:0;min-height:0;align-items:stretch!important;
+  }
+  #pending-users-list .unified-user-info,
+  #confirmed-users-list .unified-user-info{
+    width:100%;min-width:0;max-width:100%;padding:0!important;
+    display:flex;flex-direction:column;align-items:flex-start;gap:5px;
+  }
+  #pending-users-list .user-name,
+  #confirmed-users-list .user-name{
+    display:block;max-width:100%;min-width:0;white-space:normal;
+    overflow-wrap:break-word;word-break:normal;line-height:1.25;
+  }
+  #pending-users-list .user-meta-common,
+  #confirmed-users-list .user-meta-common,
+  #confirmed-users-list .confirmed-activity-meta{
+    display:flex!important;flex-direction:row!important;flex-wrap:wrap!important;
+    align-items:center!important;gap:4px 8px!important;width:100%;min-width:0;
+    font-size:.76rem!important;line-height:1.35!important;
+  }
+  #pending-users-list .user-meta-common span,
+  #confirmed-users-list .user-meta-common span,
+  #confirmed-users-list .confirmed-activity-meta span{
+    display:inline!important;max-width:100%;white-space:normal;
+    overflow-wrap:break-word;word-break:normal;
+  }
+  #confirmed-users-list .unified-user-row .confirmed-cooldown{
+    position:static!important;transform:none!important;left:auto!important;top:auto!important;
+    width:auto!important;min-width:0!important;min-height:0!important;
+    justify-self:stretch!important;align-self:stretch!important;
+    display:flex!important;flex-direction:row!important;flex-wrap:wrap;
+    justify-content:flex-start!important;align-items:center!important;text-align:left!important;
+    gap:6px 12px!important;padding:7px 9px;border-radius:8px;
+    background:rgba(255,255,255,.035);
+  }
+  #confirmed-users-list .confirmed-cooldown>*{min-width:0}
+  #pending-users-list .unified-user-actions,
+  #confirmed-users-list .unified-user-actions{
+    display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:7px!important;width:100%;justify-self:stretch!important;
+  }
+  #pending-users-list .unified-user-actions .icon-button.square-action,
+  #confirmed-users-list .unified-user-actions .icon-button.square-action{
+    width:100%!important;max-width:none!important;min-width:0!important;
+    height:42px!important;min-height:42px!important;font-size:1rem!important;
+  }
+  #pending-users-list .user-inline-feedback,
+  #confirmed-users-list .user-inline-feedback{width:100%;min-width:0;overflow-wrap:anywhere}
+}
+@media(max-width:380px){
+  #pending-users-list .unified-user-actions,
+  #confirmed-users-list .unified-user-actions{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px!important}
+  #pending-users-list .unified-user-actions .icon-button.square-action,
+  #confirmed-users-list .unified-user-actions .icon-button.square-action{height:38px!important;min-height:38px!important}
+}
+
+/* v1.9.9.2 — keep the three Admin navigation controls visually consistent on phones */
+@media(max-width:540px){
+  .footer-nav{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:7px!important}
+  .footer-nav a,.footer-nav span[aria-current="page"]{
+    display:flex!important;width:100%;min-width:0;min-height:40px!important;
+    height:auto;padding:7px 5px!important;box-sizing:border-box;
+    white-space:normal;text-align:center;line-height:1.2;font-size:.74rem!important;
+  }
+}

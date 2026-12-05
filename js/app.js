@@ -1,5 +1,5 @@
 (() => {
-  // KaraLoki v1.9.9.1 — guest client.
+  // KaraLoki v1.9.9.2 — guest client.
   "use strict";
   const cfg = window.KARALOKI_CONFIG || {}, $ = id => document.getElementById(id);
   const NAME_KEY = "karaloki_guest_name", SESSION_KEY="karaloki_guest_session", KEEP_KEY="karaloki_guest_keep";

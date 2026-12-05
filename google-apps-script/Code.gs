@@ -165,9 +165,9 @@ function guestPinChallenge_(p){
   return withLock_(()=>{
     const cache=CacheService.getScriptCache(),lockKey="kl_guest_lock_"+sha256Hex_(key);
     if(cache.get(lockKey))throw new Error("Слишком много попыток входа. Повторите через 15 минут.");
-    const user=findUser_(key),isDenied=!!(user&&String(user.status)==="Denied");if(user&&!isDenied&&!user.pinSalt&&!truthy_(user.pinResetRequired))throw new Error("Для этого аккаунта PIN ещё не установлен. Попросите ведущего выполнить сброс PIN.");const salt=user&&!isDenied&&user.pinSalt?String(user.pinSalt):"",nonce=Utilities.getUuid()+Utilities.getUuid();
+    const user=findUser_(key),isDenied=!!(user&&String(user.status)==="Denied");const hasCompletePin=!!(user&&!isDenied&&String(user.pinSalt||"").trim()&&String(user.pinHash||"").trim());const needsSetup=!hasCompletePin;const salt=hasCompletePin?String(user.pinSalt):"",nonce=Utilities.getUuid()+Utilities.getUuid();
     CacheService.getScriptCache().put("kl_guest_pin_chal_"+sha256Hex_(nonce),JSON.stringify({nonce,salt,nameKey:key}),90);
-    return {ok:true,nonce,salt,needsSetup:!salt};
+    return {ok:true,nonce,salt,needsSetup};
   });
 }
 function guestPinSet_(p){
